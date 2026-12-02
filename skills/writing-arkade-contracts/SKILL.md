@@ -25,7 +25,7 @@ Run `arkade-product` first. This file records those choices. It does not invent 
 
 ## The leaf rule
 
-A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The SDK expands that to the server key plus the function-tweaked emulator key until arkd and the emulator move to a single operator key. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
+A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The SDK expands that to the operator key plus the function-tweaked emulator key until arkd and the emulator move to a single operator key. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
 
 A leaf that is the receiver's signature names their key on the script they took the coins on, as `compiler/examples/option/option_intent.ark` does. Spending those coins is the signature. A standing address accepts sats and names the outputs in its constructor. The submitter does not choose them.
 
@@ -119,7 +119,7 @@ cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contrac
 - Every function has **Bitcoin-enforceable** conditions in its tapscript, and it may also have **operator-enforced** conditions in Arkade Script. The two words describe conditions, never the function. A `function` with no modifier declares Arkade Script, and every tapscript that tweaks a key to it shares that Arkade Script. A tapscript bound to no other function has only Bitcoin-enforceable conditions. The compiler's messages say "Arkade Script function" and "tapscript function" for the two source forms.
 - One function can have conditions of both kinds: a hashlock and an N-of-N multisig in its tapscript, and introspection in its Arkade Script. Bitcoin can enforce the first, and only the operator runs the second.
 
-A function with Arkade Script and no replacing tapscript gets a synthesized leaf: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The SDK currently expands it to the server key plus the function-tweaked emulator key until arkd and the emulator move to a single operator key. Add an explicit tapscript only when that authorization is insufficient.
+A function with Arkade Script and no replacing tapscript gets a synthesized Tapscript: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The SDK currently expands it to the operator key plus the function-tweaked emulator key until arkd and the emulator move to a single operator key. Add an explicit tapscript only when that authorization is insufficient.
 
 Author-written tapscript rules:
 
@@ -138,7 +138,7 @@ function unilateral(signature ownerSig) tapscript {
 }
 ```
 
-`operatorExitDelay` is a reserved placeholder, the same kind as `operator`. `older(operatorExitDelay)` lowers to `<OPERATOR_EXIT_DELAY>`. It is not a constructor parameter. The caller does not pass an exit delay. The SDK maps `<OPERATOR_EXIT_DELAY>` to its reserved `SERVER_EXIT_DELAY` binding and fills it from the operator's `unilateralExitDelay`, the same way it maps `<OPERATOR_KEY>` to `server` and fills it from the operator key. For a different fixed delay, write `older(seconds(n))` with a literal or `int` constant. Take a constructor `int` only when the delay varies per instance; it is pushed raw, so the caller passes the BIP68 sequence.
+`operatorExitDelay` is a reserved placeholder, the same kind as `operator`. `older(operatorExitDelay)` lowers to `<OPERATOR_EXIT_DELAY>`. It is not a constructor parameter. The caller does not pass an exit delay. The SDK reads `<OPERATOR_EXIT_DELAY>` as its reserved `OPERATOR_EXIT_DELAY` param and fills it from the operator's `unilateralExitDelay`, the same way it reads `<OPERATOR_KEY>` as `operatorKey` and fills it from the operator key. For a different fixed delay, write `older(seconds(n))` with a literal or `int` constant. Take a constructor `int` only when the delay varies per instance; it is pushed raw, so the caller passes the BIP68 sequence.
 
 Keep `operator` and `operatorExitDelay` out of constructor parameters, constants, bodies without the `tapscript` modifier, and `tapscript` parameters. Use `operator` only as a key operand in tapscript signature checks (bare or in `tweak(operator, fn)`), and declare its signature witness (`signature operatorSig`) on author-written tapscripts. Use `operatorExitDelay` only in `older(operatorExitDelay)`. The old `server`, `emulator`, and `serverExitDelay` names are removed.
 
