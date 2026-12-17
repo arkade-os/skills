@@ -205,11 +205,11 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 
 ## Renewal
 
-For a zero-fee renewal that returns the same script, amount and assets, check [Spellbook's renewal helpers](https://github.com/arkade-os/ts-sdk/blob/a0a3e7a202a63096415f55fc76dfa376ae7fb087/packages/spellbook/src/renewal.ts) before hand-writing a template. For one template, pass `buildExecutorRenewalTemplate` a `packetTypes` list covering every packet any coin at the address needs. Unlisted packets are dropped.
+For a zero-fee renewal that returns the same script, amount and assets, check [Spellbook's renewal helpers](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/src/renewal.ts) before hand-writing a template. For one template, pass `buildExecutorRenewalTemplate` a `packetTypes` list covering every packet any coin at the address needs. Unlisted packets are dropped.
 
 If the set varies, register a separate delegation per state. In each template, include all packet types for that state and use `packetGuard` or `packetGuards` to match its identifying bytes. Include the guarded types in `packetTypes` too. A coin that fails the guard can pass to the next delegation.
 
-Check the packet rules yourself. `registerExecutorRenewals` verifies the network, operator, template and delegation IDs, status, address and script. It does not compare the packet rules. Follow the indexed replacement with `traceRenewalChain` to confirm the spend.
+Check the packet rules yourself. `registerExecutorRenewals` verifies the network, operator, template and delegation IDs, status, address and script. It does not compare the packet rules. Follow the indexed replacement with `traceRenewalChain` from `@arkade-os/spellbook/renewal` to confirm the spend.
 
 A coin expires. Anything meant to live longer than one batch needs a `renew` function and a `proof` template like the one above. The executor's own default, `DelegatedVtxo` in its `templates/artifacts/`, renews with:
 
