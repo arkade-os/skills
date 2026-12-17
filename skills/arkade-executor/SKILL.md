@@ -195,11 +195,11 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 - Send every declared variable and nothing else.
 - `expiresAt` is unix seconds, at least a day ahead by default; 0 never expires.
 - The reply lists `delegation.inputs[].address`. Compare it with the address the SDK derived before showing either to a user. A mismatch means the artifact, an argument or a key differs, and a coin sent there would not be the one the page tracks.
-- Registering the same template and variables again returns the same delegation. Check coverage when the app starts. If the delegation is missing, register it again and verify the returned address before relying on the executor. Keep the local fallback available while coverage is uncertain. A delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
+- Register each delegation at startup and verify the returned address before relying on the executor. The same template and variables return the same delegation while the signer key stays the same. Register again if coverage lapses. Keep the local fallback available while coverage is uncertain. A delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
 - A new delegation is always built on arkd's current signer key. After arkd rotates that key, and once the executor has restarted and read it, the same registration returns a new delegation at a new address, while the old one keeps serving its coins until the old key's cutoff. Compare the address again at every start, and move coins to the new one.
 - One delegation covers every coin that arrives at its address. A contract whose script is the same for all its coins, with the state in a packet, needs one delegation for the whole market, not one per coin.
 - Several delegations can watch one address. Each coin goes to the one that can spend it now, then to the one due first; when the template finds a coin ineligible or arkd refuses its spend, the coin passes to the next.
-- The public port allows about five requests per second per client by default. Send delegations one after another. Several tabs can share a client limit, and a proxy may enforce its own limit.
+- The public port defaults to five requests per second per connecting IP address. Tabs using the same IP share that limit. Behind a reverse proxy the executor sees the proxy's IP, and the proxy may also enforce its own limit. Send delegations one after another.
 
 `GET /v1/delegation?address=<address>` returns the delegation and its coins: `status`, `due`, `expiresAt` and `spentBy`. That is how the page tells a user why a coin moved while they were away. When several delegations share the address, it returns the newest active one, with its own coins only.
 
@@ -207,9 +207,9 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 
 Twelve signers watching nine addresses can make 108 lookups every time the page refreshes. One lookup per address can serve all twelve when they expect the same delegation.
 
-- If the app already has a coordinator, check each delegation once there and share the result with authorized members. Group only matching requests for the same executor, network, contract, template, variables and expiry policy. Keep signing keys on each signer's device.
+- If the app already has a coordinator, register each delegation once there at startup and share status checks with authorized members. Group only matching requests for the same executor, network, contract, template, variables and expiry policy. Keep signing keys on each signer's device.
 - Reuse the app's event stream to send the result and the time it was checked. Keep status updates separate from the cursor used to replay approvals. A slow executor must not hold up an approval. A status update is never an approval.
-- Each client checks the delegation ID, template and address against the contract it expects. If the address lookup returns a newer delegation, the older one may still be active. An operator running its own executor can check the expected ID privately with `GetDelegationDetail` on the admin service. With only the public address lookup, show the older watch as unconfirmed and keep the local fallback available.
+- Each client checks the delegation ID, template and address against the contract it expects. If the address lookup returns a newer delegation, the older one may still be active. An operator running its own executor can check the expected ID privately with `GET /v1/admin/delegation/<id>` on the admin port. With only the public address lookup, show the older watch as unconfirmed and keep the local fallback available.
 - Treat stale or missing reports as unconfirmed too. Verify a payout through the indexer before marking it paid.
 - Combine overlapping reads. Space out fallback checks and honor `Retry-After` on a 429. If a submission times out, check the delegation or transaction outcome before deciding whether another submission is needed.
 
