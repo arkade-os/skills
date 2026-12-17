@@ -131,6 +131,10 @@ await contract.functions
 
 `.build()` assembles without broadcasting. `.build()` and `.send()` throw when the path has `older`: the offchain builder would create a fresh checkpoint. That exit spends the unrolled onchain output. Take `contract.leafScript(index)`, set the input sequence to that path's CSV sequence, sign input 0 with each required key, and broadcast that transaction.
 
+For a Spellbook vault, build the quote from one verified set of unspent control outputs. [`composeVaultTransitions`](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/src/vault-transition.ts) checks that the independently identified participants move together. Persist the reserved inputs and transaction ID before submitting. If the reply is lost, use `advanceVaultSubmission` to keep those inputs reserved until the index confirms the spend or the operator definitively rejects it.
+
+Check the refund path before signing a standing order. [`assertRefundableFunding`](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/src/funding.ts) checks the asset packet across the whole transaction. Older plain refund scripts can reject a funding transaction with an asset on a sibling output. Keep the original artifacts and linked programs for coins already funded.
+
 ## Watch
 
 ```ts

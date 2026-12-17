@@ -205,6 +205,8 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 
 ## Renewal
 
+For a zero-fee renewal that returns the same script, amount and assets, check [Spellbook's renewal helpers](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/src/renewal.ts) before hand-writing a template. Give `buildExecutorRenewalTemplate` the packets the next spend needs. `registerExecutorRenewals` checks the returned delegation against the intended contract. Confirm renewal by following the indexed replacement with `traceRenewalChain`. Registration alone does not confirm a spend.
+
 A coin expires. Anything meant to live longer than one batch needs a `renew` function and a `proof` template like the one above. The executor's own default, `DelegatedVtxo` in its `templates/artifacts/`, renews with:
 
 ```solidity

@@ -100,6 +100,13 @@ The first issuance leaves one unit of the control asset on the coin. A reissue c
 
 ## Start from working code
 
+Check the installed `@arkade-os/spellbook` exports before writing a vault or a randomness verifier. [Vaults and orders](https://github.com/arkade-os/ts-sdk/pull/1379) and [drand](https://github.com/arkade-os/ts-sdk/pull/1394) can be ahead of the published package. Check the compiler pragma and pin the version that built each funded address.
+
+- For a vault that keeps its control asset, import `Vault` from `@arkade-os/spellbook/lib/vault.ark` and call `Vault.continueControl(id, vin, vout)`. Compile with `...Vault.files` from the package root. Verify the issuance separately. Pin the payout, change, amounts and next state in your program.
+- For a final burn, use [VaultControl](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/lib/vault_control.ark) to check the local input and retirement. Require the last holder's claim and the reserve payout in the same spend. The control checks alone cannot tell who is owed the balance.
+- For tokenized shares, compare [TokenVault](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/lib/token_vault.ark) with the [Elastic treasury](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/README.md#withdraw-against-live-game-equity). Choose Elastic only when the four-game layout fits. A partial exit needs the holder’s consent, a proportional minimum and an output for every unburned share.
+- For public randomness, commit to the chain, future round and inputs before the draw. Use [the matching verifier](https://github.com/arkade-os/ts-sdk/blob/9761e70b3783e25889b8414424e99c2f354745fb/packages/spellbook/README.md#choosing-and-verifying-a-drand-round) in both the program and the client. Retry the same round if a relay is late.
+
 Read the closest programs in `compiler/examples/`, then verify syntax against `compiler/src/parser/grammar.pest` and behavior against the compiler and tests. Treat examples and tests as authoritative when prose disagrees.
 
 Compile early:

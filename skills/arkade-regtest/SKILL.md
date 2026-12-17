@@ -62,6 +62,8 @@ A control asset is an issuance of amount `1n`. A later `issue({ amount, controlA
 
 ## One functional test
 
+For a proportional claim, start from Spellbook's [payout program](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/test/fixtures/vault-payout.ark) and [funded test](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/test/e2e/spellbook.test.ts). Fund 12,000 sats, reserve 2,000 for the senior claim and pay one third of the residual. Try paying 3,334 first. After that fails, spend the same input and check that the indexer shows 3,333 and 8,667 at the two committed scripts in one transaction.
+
 Do not write unit tests. Do not add a file that compiles the artifact and counts opcodes, and do not add a test per `require`. Write one end-to-end test against this running stack, and make that one complete.
 
 The test is the contract's real life, in order, in this one file: the stack answers, coins arrive from the faucet, assets are issued only when the contract locks them, the artifact is registered and funded, each spend function a party can run is run, and the indexer shows the coin leaving on `vtxo_spent`. A continuation pays the next script that function names. A coin whose reading moves is asserted by the amount on the continuing output. A spend that must fail is one step in that same test, with the output or the clock the contract rejects.
