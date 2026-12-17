@@ -195,13 +195,22 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 - Send every declared variable and nothing else.
 - `expiresAt` is unix seconds, at least a day ahead by default; 0 never expires.
 - The reply lists `delegation.inputs[].address`. Compare it with the address the SDK derived before showing either to a user. A mismatch means the artifact, an argument or a key differs, and a coin sent there would not be the one the page tracks.
-- Registering the same template and variables again returns the same delegation. Do it at every start: a delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
+- Registering the same template and variables again returns the same delegation. Check coverage when the app starts. A delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
 - A new delegation is always built on arkd's current signer key. After arkd rotates that key, and once the executor has restarted and read it, the same registration returns a new delegation at a new address, while the old one keeps serving its coins until the old key's cutoff. Compare the address again at every start, and move coins to the new one.
 - One delegation covers every coin that arrives at its address. A contract whose script is the same for all its coins, with the state in a packet, needs one delegation for the whole market, not one per coin.
 - Several delegations can watch one address. Each coin goes to the one that can spend it now, then to the one due first; when the template finds a coin ineligible or arkd refuses its spend, the coin passes to the next.
-- The public port allows about five requests per second per client. Send delegations one after another.
+- The public port allows about five requests per second per client by default. Send delegations one after another. Several tabs can share a client limit, and a proxy may enforce its own limit.
 
 `GET /v1/delegation?address=<address>` returns the delegation and its coins: `status`, `due`, `expiresAt` and `spentBy`. That is how the page tells a user why a coin moved while they were away. When several delegations share the address, it returns the newest active one, with its own coins only.
+
+### Several people watching the same contract
+
+Twelve signers watching nine addresses can make 108 lookups every time the page refreshes. One lookup per address can serve all twelve when they expect the same delegation.
+
+- If the app already has a coordinator, check each delegation once there and share the result with authorized members. Group only matching requests for the same executor, network, contract, template, variables and expiry policy. Keep signing keys on each signer's device.
+- Reuse the app's event stream to send the result and the time it was checked. Keep status updates separate from the cursor used to replay approvals. A slow executor must not hold up an approval. A status update is never an approval.
+- Each client checks the delegation ID, template and address against the contract it expects. Show stale, missing or mismatched reports as unconfirmed. Verify a payout through the indexer before marking it paid.
+- Combine overlapping reads. Space out fallback checks and honor `Retry-After` on a 429. If a submission times out, check the delegation or transaction outcome before deciding whether another submission is needed.
 
 ## Renewal
 
@@ -244,3 +253,4 @@ It serves the public API on `7280` and the admin API on `7281`. Then, in the tes
 - A deadline is checked against chain time. With `AUTOMINE_INTERVAL=0` nothing mines: after the deadline, mine a dozen blocks, or the refund never becomes eligible.
 - A renewal is due `renewal_window` seconds before the coin expires, and never before half the coin's life when the template pays fees. It then joins a batch at the later of that and `expiry − EXECUTOR_RESERVE`. On regtest, run a coin expiry shorter than the reserve (the executor's own stack uses 512 seconds) and expect the renewal at half its life.
 - When nothing happens, the admin port explains it: `GET /v1/admin/delegation/<id>/attempts` lists each try and its refusal, and `GET /v1/admin/status` the queue.
+- For a shared contract, open separate browser sessions for the signers. Count requests from both the browsers and the coordinator through activation and the next status update. Check that adding a signer leaves the upstream lookup count unchanged. Keep every session open through a timed payout and verify the output without reloading or submitting twice.
