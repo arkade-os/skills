@@ -62,7 +62,7 @@ A control asset is an issuance of amount `1n`. A later `issue({ amount, controlA
 
 ## One functional test
 
-For a proportional claim, start from Spellbook's [payout program](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/test/fixtures/vault-payout.ark) and [funded test](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/test/e2e/spellbook.test.ts). Fund 12,000 sats, reserve 2,000 for the senior claim and pay one third of the residual. Try paying 3,334 first. After that fails, spend the same input and check that the indexer shows 3,333 and 8,667 at the two committed scripts in one transaction.
+For a proportional claim, use compiler `0.2.0` with `pragma arkade ^0.2.0;` and start from Spellbook's [payout program](https://github.com/arkade-os/ts-sdk/blob/a0a3e7a202a63096415f55fc76dfa376ae7fb087/packages/spellbook/test/fixtures/vault-payout.ark) and [funded test](https://github.com/arkade-os/ts-sdk/blob/a0a3e7a202a63096415f55fc76dfa376ae7fb087/packages/spellbook/test/e2e/spellbook.test.ts). Fund 12,000 sats, reserve 2,000 for the senior claim and pay one third of the residual. Try paying 3,334 first. After that fails, spend the same input and check that the indexer shows 3,333 and 8,667 at the two committed scripts in one transaction.
 
 Do not write unit tests. Do not add a file that compiles the artifact and counts opcodes, and do not add a test per `require`. Write one end-to-end test against this running stack, and make that one complete.
 

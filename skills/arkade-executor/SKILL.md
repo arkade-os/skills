@@ -197,7 +197,7 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 - The reply lists `delegation.inputs[].address`. Compare it with the address the SDK derived before showing either to a user. A mismatch means the artifact, an argument or a key differs, and a coin sent there would not be the one the page tracks.
 - Registering the same template and variables again returns the same delegation. Do it at every start: a delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
 - A new delegation is always built on arkd's current signer key. After arkd rotates that key, and once the executor has restarted and read it, the same registration returns a new delegation at a new address, while the old one keeps serving its coins until the old key's cutoff. Compare the address again at every start, and move coins to the new one.
-- One delegation covers every coin that arrives at its address. A contract whose script is the same for all its coins, with the state in a packet, needs one delegation for the whole market, not one per coin.
+- One delegation can cover every coin at its address if the same template handles every state. If states need different packet sets, use a guarded delegation for each state.
 - Several delegations can watch one address. Each coin goes to the one that can spend it now, then to the one due first; when the template finds a coin ineligible or arkd refuses its spend, the coin passes to the next.
 - The public port allows about five requests per second per client. Send delegations one after another.
 
@@ -205,7 +205,11 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 
 ## Renewal
 
-For a zero-fee renewal that returns the same script, amount and assets, check [Spellbook's renewal helpers](https://github.com/arkade-os/ts-sdk/blob/24a36c1356153f26d417972f5f64607918d69e28/packages/spellbook/src/renewal.ts) before hand-writing a template. Give `buildExecutorRenewalTemplate` the packets the next spend needs. `registerExecutorRenewals` checks the returned delegation against the intended contract. Confirm renewal by following the indexed replacement with `traceRenewalChain`. Registration alone does not confirm a spend.
+For a zero-fee renewal that returns the same script, amount and assets, check [Spellbook's renewal helpers](https://github.com/arkade-os/ts-sdk/blob/a0a3e7a202a63096415f55fc76dfa376ae7fb087/packages/spellbook/src/renewal.ts) before hand-writing a template. For one template, pass `buildExecutorRenewalTemplate` a `packetTypes` list covering every packet any coin at the address needs. Unlisted packets are dropped.
+
+If the set varies, register a separate delegation per state. In each template, include all packet types for that state and use `packetGuard` or `packetGuards` to match its identifying bytes. Include the guarded types in `packetTypes` too. A coin that fails the guard can pass to the next delegation.
+
+Check the packet rules yourself. `registerExecutorRenewals` verifies the network, operator, template and delegation IDs, status, address and script. It does not compare the packet rules. Follow the indexed replacement with `traceRenewalChain` to confirm the spend.
 
 A coin expires. Anything meant to live longer than one batch needs a `renew` function and a `proof` template like the one above. The executor's own default, `DelegatedVtxo` in its `templates/artifacts/`, renews with:
 
