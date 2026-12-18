@@ -18,14 +18,14 @@ Pull the SDK. It is not already in this project.
 pnpm add @arkade-os/sdk
 ```
 
-`@arkade-os/sdk` 0.5.17 or later is that package. `arkade.programFromArtifact` reads the `arkadec` artifact. It is not a separate named export. Do not clone the SDK, and do not pin an older tarball.
+`@arkade-os/sdk` 0.5.24 or later is that package. `arkade.programFromArtifact` reads the `arkadec` artifact. It is not a separate named export. Do not clone the SDK, and do not pin an older tarball.
 
 ## Ownership
 
 - `ContractWatcher` emits `vtxo_received` and `vtxo_spent`. It does not write repositories and it does not read output state from the indexer.
 - `ContractManager` is the only writer of contract and output rows. It subscribes to the watcher and fetches fresh outputs from the indexer.
 - `Wallet` and `ReadonlyWallet` read balance and outputs from repositories. Indexer sync goes through the manager.
-- Repository interfaces carry `readonly version`. `ContractRepository` is version 3. Version 2 added `Contract.watch` (a row with no value is watched). Version 3 removed the unpaged `getContracts`; implementations provide `getContractsPage`. A new field bumps that version in the interface and every implementation (`inMemory`, `indexedDB`, `sqlite`, `realm`).
+- Repository interfaces carry `readonly version`. `ContractRepository` is version 4. Version 2 added `Contract.watch` (a row with no value is watched). Version 3 removed the unpaged `getContracts`; implementations provide `getContractsPage`. Version 4 added `Contract.scope`, which an implementation stores and filters on in `getContractsPage`. A new field bumps that version in the interface and every implementation (`inMemory`, `indexedDB`, `sqlite`, `realm`).
 - The wallet owns keys. Ask `wallet.getNextSigningDescriptor()` and `wallet.signerForDescriptor(descriptor)`. Do not call `randomSecretKey()` for a signing key, and do not branch on wallet type.
 
 ## Load the artifact
@@ -42,14 +42,16 @@ If the newest release still throws one, stop and report it. Do not edit the arti
 import { arkade } from "@arkade-os/sdk";
 import artifact from "./contract.artifact.json" with { type: "json" };
 
-const program = arkade.programFromArtifact(artifact);
+const program = arkade.programFromArtifact(artifact, { singleOperatorKey: true });
 // When the artifact instantiates child contracts with `new`:
-// const program = arkade.programFromArtifact(artifact, { contracts: [childArtifact] });
+// const program = arkade.programFromArtifact(artifact, { singleOperatorKey: true, contracts: [childArtifact] });
 ```
 
-`arkade.programFromArtifact` reads compiler `0.1.0` artifacts (and keeps reading `0.1.0-rc.1` artifacts) while preserving the compiler's opcodes. An artifact `functions` array is not a `Program`; `parseProgram` rejects it and points here. `formatVersion`, when present, is 1. Ignore `updatedAt` when diffing artifacts. Pass a build's debug file as `{ debug }` (or bare `debug`) to attach `sourceMap` entries. To compile `.ark` sources directly in JS/TS, import `compile(input, { contracts, debug })` from `@arkade-os/sdk/compiler` with the optional peer `@arkade-os/compiler` (`^0.1.0`); it returns `{ program, artifact, debug?, diagnostics }`. Recompiling an older `0.1.0-rc.1` program with `0.1.0` can change its Arkade Script and therefore the address of a contract made from it; stored contracts keep the `Program` they were created with.
+Pass `singleOperatorKey: true` for a new contract. Leaving it out is deprecated and reads the artifact as SDK 0.5.17 did. Pass `false` only to derive again an address that was issued that way.
 
-Compiler `0.1.0` emits `<OPERATOR_KEY>`, `<OPERATOR_KEY:fn>`, and `<OPERATOR_EXIT_DELAY>`. `programFromArtifact` reads `<OPERATOR_KEY>` as the `operatorKey` param and `<OPERATOR_EXIT_DELAY>` as `OPERATOR_EXIT_DELAY`. Until the operator signs with a single key, `programFromArtifact` internally expands `<OPERATOR_KEY:fn>` into `<OPERATOR_KEY>` plus `<EMULATOR_KEY:fn>` (or `<EMULATOR_KEY:fn>` alone in a function with a CSV delay, without duplicating `<OPERATOR_KEY>` if it is already present). `OP_MERKLEBRANCHROOT` is the canonical opcode name (`OP_MERKLEBRANCHVERIFY` remains an encode alias). `checkTime` is `OP_CHECKTIME`.
+`arkade.programFromArtifact` reads compiler `0.1.0` artifacts (and keeps reading `0.1.0-rc.1` artifacts) while preserving the compiler's opcodes. An artifact `functions` array is not a `Program`; `parseProgram` rejects it and points here. `formatVersion`, when present, is 1. Ignore `updatedAt` when diffing artifacts. Pass a build's debug file as `{ debug }` (or bare `debug`) to attach `sourceMap` entries. To compile `.ark` sources directly in JS/TS, import `compile(input, { singleOperatorKey: true, contracts, debug })` from `@arkade-os/sdk/compiler` with the optional peer `@arkade-os/compiler` (`^0.1.0`); it returns `{ program, artifact, debug?, diagnostics }`. Recompiling an older `0.1.0-rc.1` program with `0.1.0` can change its Arkade Script and therefore the address of a contract made from it; stored contracts keep the `Program` they were created with.
+
+Compiler `0.1.0` emits `<OPERATOR_KEY>`, `<OPERATOR_KEY:fn>`, and `<OPERATOR_EXIT_DELAY>`. `programFromArtifact` reads `<OPERATOR_KEY>` as the `operatorKey` param and `<OPERATOR_EXIT_DELAY>` as `OPERATOR_EXIT_DELAY`. With `singleOperatorKey: true`, `<OPERATOR_KEY:fn>` is the operator's signer key tweaked by the function's Arkade Script, which the operator runs before it cosigns. With `false`, `programFromArtifact` expands `<OPERATOR_KEY:fn>` into `<OPERATOR_KEY>` plus `<EMULATOR_KEY:fn>` (or `<EMULATOR_KEY:fn>` alone in a function with a CSV delay, without duplicating `<OPERATOR_KEY>` if it is already present), as contracts from SDK 0.5.17 and earlier were built. `OP_MERKLEBRANCHROOT` is the canonical opcode name (`OP_MERKLEBRANCHVERIFY` remains an encode alias). `checkTime` is `OP_CHECKTIME`.
 
 When a program instantiates child contracts with `new`, pass the artifact of every child program it uses, directly or transitively, as one flat array in any order, in `options.contracts` on `programFromArtifact` or `compile`. The SDK recomputes each child's `codeHash` (SHA-256 of compact JSON excluding `source`, `compiler`, `updatedAt`, `fingerprint`, and `codeHash`, in `arkadec`'s own key order) and checks it against the parent's `contracts` pin. Keep the JSON `arkadec` wrote verbatim without reordering keys (for example, do not round-trip child artifacts through Postgres `jsonb`), or `codeHash` verification fails. Pre-`0.1.0` parent artifacts without `contracts` pins are refused. `client.contract()` compiles each child with the contract's `operatorKey`, `emulatorKey`, and `client.operatorExitDelay` from only the parent's mapped values (a child's `user` never falls back to the client's identity key), recurses for grandchildren, and binds each `contract_…` `bytes32` parameter to that child's 32-byte witness program automatically. Do not pass `contract_…` by hand; a mismatched value throws.
 
@@ -65,7 +67,6 @@ import { Arkade, InMemoryContractRepository, networks } from "@arkade-os/sdk";
 const client = await Arkade.connect({
     service: {
         operatorUrl: "https://mutinynet.arkade.sh",
-        emulatorUrl: "https://emulator.mutinynet.arkade.sh",
     },
     storage: {
         contractRepository: new InMemoryContractRepository(),
@@ -74,15 +75,15 @@ const client = await Arkade.connect({
 });
 ```
 
-`service` resolves the operator, the indexer, and Esplora, and the operator's emulator endpoint when `emulatorUrl` is set. `storage` builds the contract manager this client owns, including the chain tip. `client.dispose()` stops that manager. A manager built by hand has to pass `chainTip` from the onchain provider. Without a tip, a height-typed lock reads as unsatisfied.
+`service` resolves the operator, the indexer, and Esplora. Add `emulatorUrl` only to spend a contract built on a separate emulator's key, such as one made with SDK 0.5.17 or earlier. `storage` builds the contract manager this client owns, including the chain tip. `client.dispose()` stops that manager. A manager built by hand has to pass `chainTip` from the onchain provider. Without a tip, a height-typed lock reads as unsatisfied.
 
-Mutinynet is the default session: `https://mutinynet.arkade.sh` for the operator and the indexer, `https://emulator.mutinynet.arkade.sh` for `emulatorUrl`, `https://mempool.mutinynet.arkade.sh/api` for Esplora, and `https://explorer.mutinynet.arkade.sh/` for the Arkade explorer. That build has no local faucet and no zeroed fees.
+Mutinynet is the default session: `https://mutinynet.arkade.sh` for the operator and the indexer, `https://mempool.mutinynet.arkade.sh/api` for Esplora, and `https://explorer.mutinynet.arkade.sh/` for the Arkade explorer. That build has no local faucet and no zeroed fees.
 
 Leave `identity` off when this session only watches, or spends through functions that do not need a local signer. `ReadonlyWallet` is the wrong stand-in: it requires a pubkey and then watches that pubkey's scripts. Pass `identity` only when a function needs this session to sign.
 
 A `Wallet` already owns a manager and both repositories. Pass `contractManager: await wallet.getContractManager()` and omit `storage`. Passing both throws. Do not construct a second manager beside the wallet and write the same scripts through both.
 
-`client.operatorKey` is the operator key from `getInfo`. It is part of the taproot tree. It is not a parameter that the `.ark` file declares. `emulatorUrl` is required only when a spend goes through a function with Arkade Script. `client.emulatorKey` is the 33-byte key from the SDK's network pin, not from the emulator's `/v1/info`. Encode it with `hex` from `@scure/base` and compare that string to the emulator's `signerPubkey` when a claim is refused.
+`client.operatorKey` is the operator key from `getInfo`. It is part of the taproot tree. It is not a parameter that the `.ark` file declares. `client.emulatorKey` is the 33-byte key a new contract's Arkade Script signs with: the operator's `signerPubkey` from that same `getInfo`, unless `emulatorPubkey` overrides it. `client.isOperatorKey(contract.keys.emulatorKey)` says whether the operator runs a contract's Arkade Script itself. When it is false, the contract was built on a separate emulator's key and its spends need `emulatorUrl`.
 
 ## Constructor arguments
 
@@ -125,7 +126,7 @@ await contract.functions
     .send();
 ```
 
-`.from` / `.to` / `.send()` talks to the operator and signs with the session identity. A spend through a function with Arkade Script goes to `emulatorUrl`, where the operator runs that script before it cosigns, and a spend through a function with no Arkade Script goes to `operatorUrl`. Call whichever function the artifact declares, with one object that groups its arguments by the witness they fill. `arkadeScript` holds the arguments of its Arkade Script. `tapscript` holds the arguments of its tapscript other than signatures, which are PSBT signatures that `send()` adds for the session identity. A function with both halves is one call, which can fill both lists. Each list takes one argument per source parameter, in source order, and a struct goes in whole. Leave out a list with no arguments, and call a function with no parameters with no arguments. A positional call throws. Outputs have to satisfy that function's `tx.outputs[i]` checks: value, script, and any asset amounts. `.to` takes the 34-byte `pkScript`.
+`.from` / `.to` / `.send()` talks to the operator and signs with the session identity. Every spend goes to `operatorUrl`, and the operator runs a function's Arkade Script before it cosigns. Only a contract built on a separate emulator's key sends a spend through a function with Arkade Script to `emulatorUrl`. Call whichever function the artifact declares, with one object that groups its arguments by the witness they fill. `arkadeScript` holds the arguments of its Arkade Script. `tapscript` holds the arguments of its tapscript other than signatures, which are PSBT signatures that `send()` adds for the session identity. A function with both halves is one call, which can fill both lists. Each list takes one argument per source parameter, in source order, and a struct goes in whole. Leave out a list with no arguments, and call a function with no parameters with no arguments. A positional call throws. Outputs have to satisfy that function's `tx.outputs[i]` checks: value, script, and any asset amounts. `.to` takes the 34-byte `pkScript`.
 
 `.fund(coins)` adds inputs after the contract coin, signed with the client identity. `.withAsset(spec)` moves an asset group. `.change(script)` is required when the spend is not exact.
 
@@ -150,9 +151,9 @@ await contract.on("connection_reset", async () => {
 
 The page subscribes. `ContractManager` is the writer. The screen reads the repository after that first read, and after `vtxo_received` and `vtxo_spent`. A reload that still shows 0 for a coin the indexer has is a failed test.
 
-`register({ label })` is the same write `on` performs. It stores the program, constructor args, and the operator and emulator keys, and adds `pkScript` to the manager's one subscription. Do not also call `indexer.subscribeForScripts`. The same script again is a no-op and does not refetch history. If the first fetch fails, backfill with `client.contractManager.refreshVtxos({ scripts: [row.script], after: 0 })`, where `row` is what `register()` returned.
+`register({ label })` is the same write `on` performs. It stores the program, constructor args, the operator key and `emulatorKey`, and adds `pkScript` to the manager's one subscription. Do not also call `indexer.subscribeForScripts`. The same script again is a no-op and does not refetch history. If the first fetch fails, backfill with `client.contractManager.refreshVtxos({ scripts: [row.script], after: 0 })`, where `row` is what `register()` returned.
 
-The indexer coin at txid:vout is the position. `isSpent` false means open. `spentBy` is the spend. Constructor arguments are not on the transaction. `arkade.ArkadeContract.fromContract(client, row)` rebuilds from that stored row, so the address stays the one that was funded after a signer rotation or a change of the exit delay; persisted rows store only the resolved `bytes32` child keys, so `fromContract` restores without child artifacts. A second page with no shared storage gets the outpoint, the artifact (plus any child artifacts it instantiates, passed via `programFromArtifact(artifact, { contracts })`), and those recorded arguments, then `register()` and `refreshVtxos`. A fresh `client.contract(program, args)` binds this session's operator key and exit delay (including for linked child contracts), which produces a different address when either changed. After a signer rotation or an exit-delay change, restore from the stored row with `fromContract` instead. Copying the wallet repository is not the restore. `wallet.restore()` still cannot derive the script from a seed.
+The indexer coin at txid:vout is the position. `isSpent` false means open. `spentBy` is the spend. Constructor arguments are not on the transaction. `arkade.ArkadeContract.fromContract(client, row)` rebuilds from that stored row, so the address stays the one that was funded after a signer rotation or a change of the exit delay; persisted rows store only the resolved `bytes32` child keys, so `fromContract` restores without child artifacts. A second page with no shared storage gets the outpoint, the artifact (plus any child artifacts it instantiates, passed via `programFromArtifact(artifact, { singleOperatorKey, contracts })` in the mode the first page used), and those recorded arguments, then `register()` and `refreshVtxos`. A fresh `client.contract(program, args)` binds this session's operator key and exit delay (including for linked child contracts), which produces a different address when either changed. After a signer rotation or an exit-delay change, restore from the stored row with `fromContract` instead. Copying the wallet repository is not the restore. `wallet.restore()` still cannot derive the script from a seed.
 
 Leave `metadata.genericallySpendable` unset unless this contract's coins are safe in a generic wallet send. The arkade handler treats anything but explicit `true` as not generically spendable, and `createContract` is first-writer-wins for that script.
 

@@ -2,8 +2,8 @@
 name: arkade-regtest
 description: >
   Run Arkade regtest and prove any Arkade program with one end-to-end test.
-  Use for ArkLabsHQ/arkade-regtest, arkd, the Bitcoin faucet, notes, asset
-  issuance, and the emulator. Use when testing an Arkade program on
+  Use for ArkLabsHQ/arkade-regtest, arkd, the Bitcoin faucet, notes, and asset
+  issuance. Use when testing an Arkade program on
   regtest. Do not write unit tests. Do not use for program authoring.
 ---
 
@@ -13,21 +13,28 @@ This skill is used from a fresh project. Pull the stack. It is not already check
 
 ```bash
 git clone --depth 1 https://github.com/ArkLabsHQ/arkade-regtest.git regtest
-printf 'AUTOMINE_INTERVAL=0\n' > .env.regtest
-node regtest/regtest.mjs start --env .env.regtest --profile ark --profile emulator
+cat > .env.regtest <<'ENV'
+AUTOMINE_INTERVAL=0
+ARKD_IMAGE=ghcr.io/arkade-os/arkd:v0.9.29
+ARKD_WALLET_IMAGE=ghcr.io/arkade-os/arkd-wallet:v0.9.29
+ARKD_SIGNER_IMAGE=ghcr.io/arkade-os/arkd-signer:v0.9.29
+ENV
+node regtest/regtest.mjs start --env .env.regtest --profile ark
 ```
+
+A contract the SDK makes signs its Arkade Script with the operator's key, so arkd runs that script itself, which takes arkd `v0.9.27` or later. arkade-regtest still pins `v0.9.25`, so the env file sets `v0.9.29`, the arkd the SDK's own Executor tests run.
 
 [arkade-regtest](https://github.com/ArkLabsHQ/arkade-regtest) is Docker images plus a Node CLI: Bitcoin Core, mempool (Esplora under `/api`), arkd, and the emulator. Docker with the compose plugin, and Node 18 or newer. No `npm install` inside `regtest/`. Ignore that directory. `start` initializes the `ark` client and seeds it with offchain funds.
 
 ## One-shot stack
 
-`node regtest/regtest.mjs start` with no profile flag brings up the full stack. Testing a program needs `ark` and the emulator, as in the clone command above.
+`node regtest/regtest.mjs start` with no profile flag brings up the full stack. Testing a program needs only `ark`, as in the clone command above.
 
 Stop with `node regtest/regtest.mjs stop` (volumes stay). Wipe with `node regtest/regtest.mjs clean`. The SDK repository's `pnpm run regtest:*` scripts call this same CLI. Use them only when the working tree is that repository.
 
 `AUTOMINE_INTERVAL=0` has to be loaded at `start`, as in the command above. The CLI reads `--env <path>` when you pass it, and otherwise the clone's parent `.env.regtest` or `regtest/.env`. A value already in the environment wins over those files. The default auto-miner (one block every 600 seconds) moves block-denominated expiry and sweeps under a running test. Mine with `node regtest/regtest.mjs mine [n]`.
 
-Defaults that matter: arkd `http://localhost:7070` (admin `7071`), Esplora `http://localhost:3000/api`, emulator `http://localhost:7073`, arkd wallet `http://localhost:6060`. The SDK's regtest Esplora default is that `/api` URL. Bitcoin Core RPC is `localhost:18443`, user `admin1`, password `123`.
+Defaults that matter: arkd `http://localhost:7070` (admin `7071`), Esplora `http://localhost:3000/api`, arkd wallet `http://localhost:6060`. The SDK's regtest Esplora default is that `/api` URL. Bitcoin Core RPC is `localhost:18443`, user `admin1`, password `123`.
 
 The operator in this stack has default locktimes below 512, so they are blocks. The operator on a public network rejects that. An exit path written as `older(operatorExitDelay)` takes this operator's `unilateralExitDelay`. The session fills `<OPERATOR_EXIT_DELAY>`. Do not pass an exit delay and do not rewrite `csv.type`. A constructor `int` used as `older(name)` is a raw BIP68 sequence: a block count on this stack, or seconds (a multiple of 512) on a public network.
 
@@ -70,9 +77,9 @@ One of those steps sends sats to the contract address and fails if the UI counts
 
 Virtual txids are not on Esplora. Assert through the indexer. Mine, then ask Esplora, only for an unrolled exit.
 
-A refused cosignature on a spend through a function with Arkade Script is a key mismatch when `hex.encode(client.emulatorKey)` differs from the `signerPubkey` the emulator serves at `/v1/info`. `hex` is from `@scure/base`. `client.emulatorKey` is 33 bytes, and `signerPubkey` is the hex string. Compare those before changing the program.
+A refused cosignature on a spend through a function with Arkade Script comes from a key mismatch, when `client.isOperatorKey(contract.keys.emulatorKey)` is false, or from an arkd older than `v0.9.27`, which does not run Arkade Script. Check both before changing the program.
 
-If the stack is down, stop. A failing spend will not tell you that the operator is down. `curl -sf http://localhost:7070/v1/info` and, when the contract has a function with Arkade Script, the emulator on port 7073.
+If the stack is down, stop. A failing spend will not tell you that the operator is down. `curl -sf http://localhost:7070/v1/info`.
 
 ## Shape of the file
 

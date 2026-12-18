@@ -25,7 +25,7 @@ Run `arkade-product` first. This file records those choices. It does not invent 
 
 ## The path rule
 
-A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The SDK expands that to the operator key plus the function-tweaked emulator key until the operator signs with a single key. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
+A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The operator runs that Arkade Script and cosigns with its signer key tweaked by it. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
 
 A function that is the receiver's signature names their key on the script they took the coins on, as `compiler/examples/option/option_intent.ark` does. Spending those coins is the signature. A standing address accepts sats and names the outputs in its constructor. The submitter does not choose them.
 
@@ -119,7 +119,7 @@ cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contrac
 - Every function has **Bitcoin-enforceable** conditions in its tapscript, and it may also have **operator-enforced** conditions in Arkade Script. The two words describe conditions, never the function. A `function` with no modifier declares Arkade Script, and every tapscript that tweaks a key to it shares that Arkade Script. A tapscript bound to no other function has only Bitcoin-enforceable conditions. The compiler's messages say "Arkade Script function" and "tapscript function" for the two source forms.
 - One function can have conditions of both kinds: a hashlock and an N-of-N multisig in its tapscript, and introspection in its Arkade Script. Bitcoin can enforce the first, and only the operator runs the second.
 
-A function with Arkade Script and no replacing tapscript gets a synthesized Tapscript: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The SDK currently expands it to the operator key plus the function-tweaked emulator key until the operator signs with a single key. Add an explicit tapscript only when that authorization is insufficient.
+A function with Arkade Script and no replacing tapscript gets a synthesized Tapscript: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The operator runs the function's Arkade Script and cosigns with its signer key tweaked by that script. Add an explicit tapscript only when that authorization is insufficient.
 
 Author-written tapscript rules:
 
