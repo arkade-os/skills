@@ -17,7 +17,7 @@ A coin on a script is one output. A direct send creates a second coin beside the
 
 ## A require is not authorization
 
-A function with Arkade Script and no replacing tapscript emits `<OPERATOR_KEY:fn>` (`tweak(operator, fn)`), which the SDK expands to the operator key plus the emulator key, tweaked by the function, until the stack supports a single operator key. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
+A function with Arkade Script and no replacing tapscript emits `<OPERATOR_KEY:fn>` (`tweak(operator, fn)`), the operator's key tweaked by the function. The operator runs that Arkade Script and cosigns. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
 
 ## The receiver signs by spending
 
