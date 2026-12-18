@@ -11,7 +11,7 @@ description: >
 
 # Writing Arkade Programs
 
-This skill is used from a fresh project. Compiler `0.1.0` is released (`arkadec` on GitHub Releases, `cargo install arkade-compiler --locked`, or `@arkade-os/compiler` `0.1.0` for JS/TS). Clone the repository for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
+The standalone examples below use compiler `0.1.0`. For [Spellbook imports](#start-from-working-code), use the compiler version the library requires. Compiler `0.1.0` is released (`arkadec` on GitHub Releases, `cargo install arkade-compiler --locked`, or `@arkade-os/compiler` `0.1.0` for JS/TS). Clone the repository for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
 
 ```bash
 git clone --depth 1 https://github.com/arkade-os/compiler.git compiler
@@ -19,7 +19,7 @@ git clone --depth 1 https://github.com/arkade-os/compiler.git compiler
 
 Ignore `compiler/`. Compiler `0.1.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by `codeHash`. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
 
-Open each `.ark` file with `pragma arkade ^0.1.0;`. Compiler `0.1.0` enforces the pragma against its version.
+For the `0.1.0` examples, start each `.ark` file with `pragma arkade ^0.1.0;`. The compiler checks the pragma of each imported file too.
 
 Run `arkade-product` first. This file records those choices. It does not invent them.
 
@@ -99,6 +99,13 @@ The first issuance leaves one unit of the control asset on the coin. A reissue c
 330 sats is the carrier on a Taproot output. The value the contract tracks is the sats above that carrier, or the asset amount on the continuing coin. A direct send creates a second coin beside the one the contract continues. Only a spend that pays the continuation script changes the position the contract tracks.
 
 ## Start from working code
+
+Check the installed `@arkade-os/spellbook` exports before writing a vault or a randomness verifier. [Vaults and orders](https://github.com/arkade-os/ts-sdk/pull/1379) and [drand](https://github.com/arkade-os/ts-sdk/pull/1394) can be ahead of the published package. Check the compiler pragma and pin the version that built each funded address.
+
+- For [a vault that keeps its control asset](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/test/fixtures/continue-control.ark), use compiler `0.2.0` and `pragma arkade ^0.2.0;`. Import `Vault` from `@arkade-os/spellbook/lib/vault.ark` and call `Vault.continueControl(id, vin, vout)`. In TypeScript, spread `...Vault.files` into the compiler’s files map. With `arkadec`, pass `--include-path node_modules` from the project root. Verify the issuance separately. Pin the payout, change, amounts and next state in your program.
+- For a final burn, use [VaultControl](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/lib/vault_control.ark) to check the local input and retirement. Require the last holder's claim and the reserve payout in the same spend. The control checks alone cannot tell who is owed the balance.
+- For tokenized shares, use compiler `0.3.0` and `pragma arkade ^0.3.0;`. Compare [TokenVault](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/lib/token_vault.ark) with the [Elastic treasury](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/README.md#withdraw-against-live-game-equity). Choose Elastic only when the four-game layout fits. A partial exit needs the holder’s consent, a proportional minimum and an output for every unburned share.
+- For public randomness, commit to the chain, future round and inputs before the draw. Use [the matching verifier](https://github.com/arkade-os/ts-sdk/blob/508e1c25961cfa780792f774c6bc41283d489bd5/packages/spellbook/README.md#choosing-and-verifying-a-drand-round) in both the program and the client. Retry the same round if a relay is late. Verify signer support on regtest before funding a vault. Reserve EVMnet for test funds.
 
 Read the closest programs in `compiler/examples/`, then verify syntax against `compiler/src/parser/grammar.pest` and behavior against the compiler and tests. Treat examples and tests as authoritative when prose disagrees.
 

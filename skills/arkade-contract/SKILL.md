@@ -10,7 +10,7 @@ description: >
 
 # Spend any Arkade contract
 
-This skill is used from a fresh project. The artifact is produced by the `writing-arkade-programs` skill (`arkadec` `0.1.0` from [arkade-os/compiler](https://github.com/arkade-os/compiler), or `@arkade-os/sdk/compiler` with `@arkade-os/compiler` `0.1.0`). `covenant-viz` has already drawn the transactions. This skill spends a contract made from that committed JSON. The same steps cover any contract. Function names on `contract.functions` are the function names in the `.ark` file. Spend the outputs that function checks. If the transaction omitted one, regenerate the README. Do not add an output the function does not check. When the spend is not exact and the function does not pin `tx.numOutputs`, the change `.change(script)` adds is drawn unconstrained.
+This skill is used from a fresh project. Use the artifact produced by `writing-arkade-programs`. Its standalone examples use compiler `0.1.0`. For Spellbook programs, keep the exact [compiler](https://github.com/arkade-os/compiler) version recorded in the funded artifact. `covenant-viz` has already drawn the transactions. This skill spends a contract made from that committed JSON. The same steps cover any contract. Function names on `contract.functions` are the function names in the `.ark` file. Spend the outputs that function checks. If the transaction omitted one, regenerate the README. Do not add an output the function does not check. When the spend is not exact and the function does not pin `tx.numOutputs`, the change `.change(script)` adds is drawn unconstrained.
 
 Pull the SDK. It is not already in this project.
 
@@ -131,6 +131,12 @@ await contract.functions
 `.fund(coins)` adds inputs after the contract coin, signed with the client identity. `.withAsset(spec)` moves an asset group. `.change(script)` is required when the spend is not exact.
 
 `.build()` assembles without broadcasting. `.build()` and `.send()` throw when the path has `older`: the offchain builder would create a fresh checkpoint. That exit spends the unrolled onchain output. Take `contract.leafScript(index)`, set the input sequence to that path's CSV sequence, sign input 0 with each required key, and broadcast that transaction.
+
+For a Spellbook vault, build the quote from one verified set of unspent control outputs. [`composeVaultTransitions`](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/src/vault-transition.ts) checks that the independently identified participants move together. Persist the reserved inputs and transaction ID before submitting. If the reply is lost, use `advanceVaultSubmission` to keep those inputs reserved until the index confirms the spend or the operator definitively rejects it.
+
+For an Elastic quote, verify the histories and independently reread all unspent outpoints in one consistent view, treasury first and slots in order. Pass that list to [`elasticEquity(treasury, slots, slotCount, unspent)`](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/src/elastic-history.ts) from `@arkade-os/spellbook/elastic-vault`. If it returns `undefined`, refresh the histories before quoting again. A matching count of active slots can hide a changed output.
+
+Check the refund path before signing a standing order. [`assertRefundableFunding`](https://github.com/arkade-os/ts-sdk/blob/07b40cbb944fb0130e6df13244560263f0085251/packages/spellbook/src/funding.ts) checks the asset packet across the whole transaction. Older plain refund scripts can reject a funding transaction with an asset on a sibling output. Keep the original artifacts and linked programs for coins already funded.
 
 ## Watch
 
