@@ -7,7 +7,7 @@ description: >
   arkade-os/executor, executord, `template/v1` documents, delegations,
   renewal before a coin expires, a refund after a deadline, a standing order
   that completes later, and any "who sends this transaction when the user
-  closed the page" question. Use after writing-arkade-contracts and
+  closed the page" question. Use after writing-arkade-programs and
   arkade-contract. Do not use for the contract's rules, or for a spend that
   needs a signature or a fresh value at the time it happens.
 ---
@@ -18,7 +18,7 @@ description: >
 
 Three documents, in this order:
 
-1. **Artifact**: the contract, as `arkadec` compiled it (see `writing-arkade-contracts`).
+1. **Artifact**: the contract, as `arkadec` compiled it (see `writing-arkade-programs`).
 2. **Template**: one spend of that contract, with `<variables>` where instances differ.
 3. **Delegation**: a template plus values for its variables. It is what makes an executor watch an address.
 
@@ -243,9 +243,15 @@ A template refused ten times in a row (default) is disabled for everyone, until 
 
 ## Prove it on regtest
 
-Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later. `arkade-regtest` may pin an older image (it pinned `v0.0.6`): set `EXECUTOR_IMAGE` in the env file to a current release, and check `.version` of `/v1/info` once it is up. Start the stack with the executor:
+Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and the default templates of `@arkade-os/sdk` 0.5.24 (`renew`, `collabSpend`, `exit`) need v0.0.9. `arkade-regtest` pins executor `v0.0.6` and arkd `v0.9.25`. Executor v0.0.9 calls arkd's onchain submit, which arkd `v0.9.29` is the first to serve, so set all four images in the env file, as the SDK's own executor stack does. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
 
 ```bash
+cat >> .env.regtest <<'ENV'
+EXECUTOR_IMAGE=ghcr.io/arkade-os/executor:v0.0.9
+ARKD_IMAGE=ghcr.io/arkade-os/arkd:v0.9.29
+ARKD_WALLET_IMAGE=ghcr.io/arkade-os/arkd-wallet:v0.9.29
+ARKD_SIGNER_IMAGE=ghcr.io/arkade-os/arkd-signer:v0.9.29
+ENV
 node regtest/regtest.mjs start --env .env.regtest --profile executor
 ```
 
