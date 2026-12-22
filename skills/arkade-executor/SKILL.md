@@ -7,7 +7,7 @@ description: >
   arkade-os/executor, executord, `template/v1` documents, delegations,
   renewal before a coin expires, a refund after a deadline, a standing order
   that completes later, and any "who sends this transaction when the user
-  closed the page" question. Use after writing-arkade-contracts and
+  closed the page" question. Use after writing-arkade-programs and
   arkade-contract. Do not use for the contract's rules, or for a spend that
   needs a signature or a fresh value at the time it happens.
 ---
@@ -18,7 +18,7 @@ description: >
 
 Three documents, in this order:
 
-1. **Artifact**: the contract, as `arkadec` compiled it (see `writing-arkade-contracts`).
+1. **Artifact**: the contract, as `arkadec` compiled it (see `writing-arkade-programs`).
 2. **Template**: one spend of that contract, with `<variables>` where instances differ.
 3. **Delegation**: a template plus values for its variables. It is what makes an executor watch an address.
 
@@ -195,13 +195,23 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 - Send every declared variable and nothing else.
 - `expiresAt` is unix seconds, at least a day ahead by default; 0 never expires.
 - The reply lists `delegation.inputs[].address`. Compare it with the address the SDK derived before showing either to a user. A mismatch means the artifact, an argument or a key differs, and a coin sent there would not be the one the page tracks.
-- Registering the same template and variables again returns the same delegation. Do it at every start: a delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
+- Register each delegation at startup and verify the returned address before relying on the executor. The same template and variables return the same delegation while the signer key stays the same. Register again if coverage lapses. Keep the local fallback available while coverage is uncertain. A delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
 - A new delegation is always built on arkd's current signer key. After arkd rotates that key, and once the executor has restarted and read it, the same registration returns a new delegation at a new address, while the old one keeps serving its coins until the old key's cutoff. Compare the address again at every start, and move coins to the new one.
 - One delegation can cover every coin at its address if the same template handles every state. If states need different packet sets, use a guarded delegation for each state.
 - Several delegations can watch one address. Each coin goes to the one that can spend it now, then to the one due first; when the template finds a coin ineligible or arkd refuses its spend, the coin passes to the next.
-- The public port allows about five requests per second per client. Send delegations one after another.
+- The public port defaults to five requests per second per connecting IP address. Tabs using the same IP share that limit. Behind a reverse proxy the executor sees the proxy's IP, and the proxy may also enforce its own limit. Send delegations one after another.
 
 `GET /v1/delegation?address=<address>` returns the delegation and its coins: `status`, `due`, `expiresAt` and `spentBy`. That is how the page tells a user why a coin moved while they were away. When several delegations share the address, it returns the newest active one, with its own coins only.
+
+### Several people watching the same contract
+
+Twelve signers watching nine addresses can make 108 lookups every time the page refreshes. One lookup per address can serve all twelve when they expect the same delegation.
+
+- If the app already has a coordinator, register each delegation once there at startup and share status checks with authorized members. Group only matching requests for the same executor, network, contract, template, variables and expiry policy. Keep signing keys on each signer's device.
+- Reuse the app's event stream to send the result and the time it was checked. Keep status updates separate from the cursor used to replay approvals. A slow executor must not hold up an approval. A status update is never an approval.
+- Each client checks the delegation ID, template and address against the contract it expects. If the address lookup returns a newer delegation, the older one may still be active. An operator running its own executor can check the expected ID privately with `GET /v1/admin/delegation/<id>` on the admin port. With only the public address lookup, show the older watch as unconfirmed and keep the local fallback available.
+- Treat stale or missing reports as unconfirmed too. Verify a payout through the indexer before marking it paid.
+- Combine overlapping reads. Space out fallback checks and honor `Retry-After` on a 429. If a submission times out, check the delegation or transaction outcome before deciding whether another submission is needed.
 
 ## Renewal
 
@@ -224,6 +234,8 @@ function renew() {
 }
 ```
 
+Compiler `0.2.0` writes the four shared checks as one statement, `requireRenewal(renewalWindow, {script: true, value: false, assets: true});`, followed by the fee check. It emits them together, before the fee check, so the script differs from `DelegatedVtxo`'s. Keep the long form above when the address must match the default's.
+
 - **Input 0 of a proof is its message.** The coin at input `i` pays output `i - 1`, hence `activeInputIndex - 1`.
 - **The window is when a coin becomes eligible, not when it is renewed.** A template that pays fees is never due before half the coin's life, whatever the window, so it does not pay in every batch. An executor may then hold it until shortly before it expires (`EXECUTOR_RESERVE`, 15 minutes by default) so that renewals share a batch. Do not read a coin that is inside its window and not yet renewed as a failure.
 - **Leave room for the fee.** The coin must hold its dust plus `maxFee`. A coin that the fee would push under dust is skipped: it is not renewed and it does not count as a failure, so it expires quietly.
@@ -239,9 +251,15 @@ A template refused ten times in a row (default) is disabled for everyone, until 
 
 ## Prove it on regtest
 
-Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later. `arkade-regtest` may pin an older image (it pinned `v0.0.6`): set `EXECUTOR_IMAGE` in the env file to a current release, and check `.version` of `/v1/info` once it is up. Start the stack with the executor:
+Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and the default templates of `@arkade-os/sdk` 0.5.24 (`renew`, `collabSpend`, `exit`) need v0.0.9. `arkade-regtest` pins executor `v0.0.6` and arkd `v0.9.25`. Executor v0.0.9 calls arkd's onchain submit, which arkd `v0.9.29` is the first to serve, so set all four images in the env file, as the SDK's own executor stack does. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
 
 ```bash
+cat >> .env.regtest <<'ENV'
+EXECUTOR_IMAGE=ghcr.io/arkade-os/executor:v0.0.9
+ARKD_IMAGE=ghcr.io/arkade-os/arkd:v0.9.29
+ARKD_WALLET_IMAGE=ghcr.io/arkade-os/arkd-wallet:v0.9.29
+ARKD_SIGNER_IMAGE=ghcr.io/arkade-os/arkd-signer:v0.9.29
+ENV
 node regtest/regtest.mjs start --env .env.regtest --profile executor
 ```
 
@@ -250,3 +268,4 @@ It serves the public API on `7280` and the admin API on `7281`. Then, in the tes
 - A deadline is checked against chain time. With `AUTOMINE_INTERVAL=0` nothing mines: after the deadline, mine a dozen blocks, or the refund never becomes eligible.
 - A renewal is due `renewal_window` seconds before the coin expires, and never before half the coin's life when the template pays fees. It then joins a batch at the later of that and `expiry − EXECUTOR_RESERVE`. On regtest, run a coin expiry shorter than the reserve (the executor's own stack uses 512 seconds) and expect the renewal at half its life.
 - When nothing happens, the admin port explains it: `GET /v1/admin/delegation/<id>/attempts` lists each try and its refusal, and `GET /v1/admin/status` the queue.
+- For a shared contract, open separate browser sessions for the signers. Count requests from both the browsers and the coordinator through activation and the next status update. Check that adding a signer leaves the upstream lookup count unchanged. Keep every session open through a timed payout and verify the output without reloading or submitting twice.

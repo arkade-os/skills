@@ -11,21 +11,21 @@ description: >
 
 # Writing Arkade Programs
 
-The standalone examples below use compiler `0.1.0`. For [Spellbook imports](#start-from-working-code), use the compiler version the library requires. Compiler `0.1.0` is released (`arkadec` on GitHub Releases, `cargo install arkade-compiler --locked`, or `@arkade-os/compiler` `0.1.0` for JS/TS). Clone the repository for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
+This skill is used from a fresh project. Use compiler `0.2.0` (`arkadec` on GitHub Releases, `cargo install arkade-compiler --version 0.2.0 --locked`, or `@arkade-os/compiler` `0.2.0` for JS/TS). `@arkade-os/sdk` 0.5.24 accepts compiler `^0.1.0 || ^0.2.0`, so stay on `0.2.0` until the SDK accepts a newer one. Clone that tag for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
 
 ```bash
-git clone --depth 1 https://github.com/arkade-os/compiler.git compiler
+git clone --depth 1 --branch v0.2.0 https://github.com/arkade-os/compiler.git compiler
 ```
 
-Ignore `compiler/`. Compiler `0.1.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by `codeHash`. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
+Ignore `compiler/`. Compiler `0.2.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by a `codeHash` that leaves names out, so renaming a contract, function, parameter or struct keeps it. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
 
-For the `0.1.0` examples, start each `.ark` file with `pragma arkade ^0.1.0;`. The compiler checks the pragma of each imported file too.
+Open each `.ark` file with `pragma arkade ^0.2.0;`. The compiler enforces the pragma against its version. Recompiling a `0.1.x` program with `0.2.0` changes every `codeHash` and `contracts` pin, so keep the original artifact for a contract already deployed.
 
 Run `arkade-product` first. This file records those choices. It does not invent them.
 
 ## The path rule
 
-A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The SDK expands that to the operator key plus the function-tweaked emulator key until the operator signs with a single key. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
+A function with Arkade Script and no replacing tapscript synthesizes `<OPERATOR_KEY:fn> OP_CHECKSIG` (`tweak(operator, fn)`). The operator runs that Arkade Script and cosigns with its signer key tweaked by it. Anyone who can build that transaction can pass the `require`. A `require` checks the transaction. It does not identify who may move the coins.
 
 A function that is the receiver's signature names their key on the script they took the coins on, as `compiler/examples/option/option_intent.ark` does. Spending those coins is the signature. A standing address accepts sats and names the outputs in its constructor. The submitter does not choose them.
 
@@ -126,7 +126,7 @@ cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contrac
 - Every function has **Bitcoin-enforceable** conditions in its tapscript, and it may also have **operator-enforced** conditions in Arkade Script. The two words describe conditions, never the function. A `function` with no modifier declares Arkade Script, and every tapscript that tweaks a key to it shares that Arkade Script. A tapscript bound to no other function has only Bitcoin-enforceable conditions. The compiler's messages say "Arkade Script function" and "tapscript function" for the two source forms.
 - One function can have conditions of both kinds: a hashlock and an N-of-N multisig in its tapscript, and introspection in its Arkade Script. Bitcoin can enforce the first, and only the operator runs the second.
 
-A function with Arkade Script and no replacing tapscript gets a synthesized Tapscript: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The SDK currently expands it to the operator key plus the function-tweaked emulator key until the operator signs with a single key. Add an explicit tapscript only when that authorization is insufficient.
+A function with Arkade Script and no replacing tapscript gets a synthesized Tapscript: `<OPERATOR_KEY:fn> OP_CHECKSIG` (`checkSig(operatorSig, tweak(operator, fn))`). The operator runs the function's Arkade Script and cosigns with its signer key tweaked by that script. Add an explicit tapscript only when that authorization is insufficient.
 
 Author-written tapscript rules:
 
@@ -229,7 +229,7 @@ arkadec path/to/contract.ark -o contract.artifact.json
 cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contract.artifact.json
 ```
 
-`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.1.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for `formatVersion` through `contracts` in `arkadec`'s key order, and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
+`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.2.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for a copy of `formatVersion` through `contracts` with every identifier renamed by position (`compiler/docs/artifact.md`, Verifying artifacts), and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
 
 `constructorInputs` and `arkade.inputs` are the source ABI. Clients expand arrays (including nested fixed-size arrays such as `int[2][3]`, outermost index first) and structs into scalar leaves. A `ScriptPubKey` expands to `program` (`bytes`) then `version` (`int`). An `AssetId` expands to `txid` (`bytes32`) then `gidx` (`int`). `AssetGroupInput` and `AssetGroupOutput` each expand to `type`, `index`, `amount` (`int`). The Arkade Script's arguments are serialized in reverse `arkade.inputs` order. `<CONTRACT:Contract(<args>)>` placeholders are resolved by the SDK from the child artifacts passed in `options.contracts` and verified against `contracts` (`codeHash`).
 
