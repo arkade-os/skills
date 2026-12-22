@@ -11,15 +11,15 @@ description: >
 
 # Writing Arkade Programs
 
-This skill is used from a fresh project. Compiler `0.1.0` is released (`arkadec` on GitHub Releases, `cargo install arkade-compiler --locked`, or `@arkade-os/compiler` `0.1.0` for JS/TS). Clone the repository for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
+This skill is used from a fresh project. Use compiler `0.2.0` (`arkadec` on GitHub Releases, `cargo install arkade-compiler --version 0.2.0 --locked`, or `@arkade-os/compiler` `0.2.0` for JS/TS). `@arkade-os/sdk` 0.5.24 accepts compiler `^0.1.0 || ^0.2.0`, so stay on `0.2.0` until the SDK accepts a newer one. Clone that tag for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
 
 ```bash
-git clone --depth 1 https://github.com/arkade-os/compiler.git compiler
+git clone --depth 1 --branch v0.2.0 https://github.com/arkade-os/compiler.git compiler
 ```
 
-Ignore `compiler/`. Compiler `0.1.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by `codeHash`. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
+Ignore `compiler/`. Compiler `0.2.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by a `codeHash` that leaves names out, so renaming a contract, function, parameter or struct keeps it. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
 
-Open each `.ark` file with `pragma arkade ^0.1.0;`. Compiler `0.1.0` enforces the pragma against its version.
+Open each `.ark` file with `pragma arkade ^0.2.0;`. The compiler enforces the pragma against its version. Recompiling a `0.1.x` program with `0.2.0` changes every `codeHash` and `contracts` pin, so keep the original artifact for a contract already deployed.
 
 Run `arkade-product` first. This file records those choices. It does not invent them.
 
@@ -222,7 +222,7 @@ arkadec path/to/contract.ark -o contract.artifact.json
 cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contract.artifact.json
 ```
 
-`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.1.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for `formatVersion` through `contracts` in `arkadec`'s key order, and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
+`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.2.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for a copy of `formatVersion` through `contracts` with every identifier renamed by position (`compiler/docs/artifact.md`, Verifying artifacts), and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
 
 `constructorInputs` and `arkade.inputs` are the source ABI. Clients expand arrays (including nested fixed-size arrays such as `int[2][3]`, outermost index first) and structs into scalar leaves. A `ScriptPubKey` expands to `program` (`bytes`) then `version` (`int`). An `AssetId` expands to `txid` (`bytes32`) then `gidx` (`int`). `AssetGroupInput` and `AssetGroupOutput` each expand to `type`, `index`, `amount` (`int`). The Arkade Script's arguments are serialized in reverse `arkade.inputs` order. `<CONTRACT:Contract(<args>)>` placeholders are resolved by the SDK from the child artifacts passed in `options.contracts` and verified against `contracts` (`codeHash`).
 
