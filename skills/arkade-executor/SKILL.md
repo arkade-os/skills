@@ -245,7 +245,7 @@ A template refused ten times in a row (default) is disabled for everyone, until 
 
 ## Prove it on regtest
 
-Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and the default templates of `@arkade-os/sdk` 0.5.24 (`renew`, `collabSpend`, `exit`) need v0.0.9. `arkade-regtest` pins executor `v0.0.6` and arkd `v0.9.25`. Executor v0.0.9 calls arkd's onchain submit, which arkd `v0.9.29` is the first to serve, so set all four images in the env file, as the SDK's own executor stack does. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
+Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and the default templates of `@arkade-os/sdk` 0.5.24 (`renew`, `collabSpend`, `exit`) need v0.0.9. Executor v0.0.9 calls arkd's onchain submit, which arkd `v0.9.29` is the first to serve. `arkade-regtest` defaults to that pair since [arkade-regtest#99](https://github.com/ArkLabsHQ/arkade-regtest/pull/99); set all four images in the env file anyway, as the SDK's own executor stack does, so a checkout from before it runs them too. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
 
 ```bash
 cat >> .env.regtest <<'ENV'
