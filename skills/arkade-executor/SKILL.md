@@ -197,7 +197,7 @@ curl -sS -X POST -H 'content-type: application/json' "$url/v1/delegation" -d '{
 - The reply lists `delegation.inputs[].address`. Compare it with the address the SDK derived before showing either to a user. A mismatch means the artifact, an argument or a key differs, and a coin sent there would not be the one the page tracks.
 - Register each delegation at startup and verify the returned address before relying on the executor. The same template and variables return the same delegation while the signer key stays the same. Register again if coverage lapses. Keep the local fallback available while coverage is uncertain. A delegation that never received a coin is dropped after a week by default, and sooner when the executor is full.
 - A new delegation is always built on arkd's current signer key. After arkd rotates that key, and once the executor has restarted and read it, the same registration returns a new delegation at a new address, while the old one keeps serving its coins until the old key's cutoff. Compare the address again at every start, and move coins to the new one.
-- One delegation covers every coin that arrives at its address. A contract whose script is the same for all its coins, with the state in a packet, needs one delegation for the whole market, not one per coin.
+- One delegation can cover every coin at its address if the same template handles every state. If states need different packet sets, use a guarded delegation for each state.
 - Several delegations can watch one address. Each coin goes to the one that can spend it now, then to the one due first; when the template finds a coin ineligible or arkd refuses its spend, the coin passes to the next.
 - The public port defaults to five requests per second per connecting IP address. Tabs using the same IP share that limit. Behind a reverse proxy the executor sees the proxy's IP, and the proxy may also enforce its own limit. Send delegations one after another.
 
@@ -214,6 +214,12 @@ Twelve signers watching nine addresses can make 108 lookups every time the page 
 - Combine overlapping reads. Space out fallback checks and honor `Retry-After` on a 429. If a submission times out, check the delegation or transaction outcome before deciding whether another submission is needed.
 
 ## Renewal
+
+For a zero-fee renewal that returns the same script, amount and assets, check [`@arkade-os/renewal`](https://github.com/arkade-os/ts-sdk/blob/1e45318e6e9938481fa0e01794b45aa3a01446d5/packages/renewal/README.md) before you write a template by hand. Give `registerExecutorRenewals` a `packetTypes` list with every packet that any coin at the address needs. Unlisted packets are dropped.
+
+If the set varies, register a separate delegation per state. In each one, list all packet types for that state and use `packetGuards` to match the packet that identifies it. A guard compares the whole packet, so `01` does not match `01aa`, and it cannot check that a packet is absent. Write your own template for a state that needs either. A guarded type has to be in `packetTypes` too. A coin that fails the guard can pass to the next delegation.
+
+Check the packet rules yourself. `registerExecutorRenewals` verifies the network, operator, template and delegation IDs, status, end date, address and script. It does not compare the packet rules. Follow the indexed replacement with `traceRenewalChain` to confirm the spend.
 
 A coin expires. Anything meant to live longer than one batch needs a `renew` function and a `proof` template like the one above. The executor's own default, `DelegatedVtxo` in its `templates/artifacts/`, renews with:
 

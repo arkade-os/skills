@@ -132,6 +132,10 @@ await contract.functions
 
 `.build()` assembles without broadcasting. `.build()` and `.send()` throw when the path has `older`: the offchain builder would create a fresh checkpoint. That exit spends the unrolled onchain output. Take `contract.leafScript(index)`, set the input sequence to that path's CSV sequence, sign input 0 with each required key, and broadcast that transaction.
 
+For a vault with a control asset, build the quote from one verified set of unspent control outputs. [`composeVaultTransitions`](https://github.com/arkade-os/ts-sdk/blob/9089ac7b85fc172e2e6a9fc9464a680ddd56ed5f/packages/vault/src/control.ts) from `@arkade-os/vault` checks that the participants you identified on your own move together. Save the reserved inputs and the transaction ID before you submit. If no reply comes back, use `advanceVaultSubmission` to keep those inputs reserved until the index confirms the spend or the operator definitively rejects it.
+
+Check the refund path before you sign a standing order. Some refund scripts cannot return a plain coin if the transaction that funded it has an asset packet, even for an asset on another output. Keep the original artifacts and linked programs for coins already funded.
+
 ## Watch
 
 ```ts
