@@ -217,7 +217,7 @@ Twelve signers watching nine addresses can make 108 lookups every time the page 
 
 For a zero-fee renewal that returns the same script, amount and assets, check [`@arkade-os/renewal`](https://github.com/arkade-os/ts-sdk/blob/1e45318e6e9938481fa0e01794b45aa3a01446d5/packages/renewal/README.md) before you write a template by hand. Give `registerExecutorRenewals` a `packetTypes` list with every packet that any coin at the address needs. Unlisted packets are dropped.
 
-If the set varies, register a separate delegation per state. In each one, list all packet types for that state and use `packetGuards` to match its identifying bytes. A guarded type has to be in `packetTypes` too. A coin that fails the guard can pass to the next delegation.
+If the set varies, register a separate delegation per state. In each one, list all packet types for that state and use `packetGuards` to match the packet that identifies it. A guard compares the whole packet, so `01` does not match `01aa`, and it cannot check that a packet is absent. Write your own template for a state that needs either. A guarded type has to be in `packetTypes` too. A coin that fails the guard can pass to the next delegation.
 
 Check the packet rules yourself. `registerExecutorRenewals` verifies the network, operator, template and delegation IDs, status, end date, address and script. It does not compare the packet rules. Follow the indexed replacement with `traceRenewalChain` to confirm the spend.
 
