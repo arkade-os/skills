@@ -228,6 +228,8 @@ function renew() {
 }
 ```
 
+Compiler `0.2.0` writes the four shared checks as one statement, `requireRenewal(renewalWindow, {script: true, value: false, assets: true});`, followed by the fee check. It emits them together, before the fee check, so the script differs from `DelegatedVtxo`'s. Keep the long form above when the address must match the default's.
+
 - **Input 0 of a proof is its message.** The coin at input `i` pays output `i - 1`, hence `activeInputIndex - 1`.
 - **The window is when a coin becomes eligible, not when it is renewed.** A template that pays fees is never due before half the coin's life, whatever the window, so it does not pay in every batch. An executor may then hold it until shortly before it expires (`EXECUTOR_RESERVE`, 15 minutes by default) so that renewals share a batch. Do not read a coin that is inside its window and not yet renewed as a failure.
 - **Leave room for the fee.** The coin must hold its dust plus `maxFee`. A coin that the fee would push under dust is skipped: it is not renewed and it does not count as a failure, so it expires quietly.
