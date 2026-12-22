@@ -22,7 +22,7 @@ ENV
 node regtest/regtest.mjs start --env .env.regtest --profile ark
 ```
 
-A contract the SDK makes signs its Arkade Script with the operator's key, so arkd runs that script itself, which takes arkd `v0.9.27` or later. arkade-regtest still pins `v0.9.25`, so the env file sets `v0.9.29`, the arkd the SDK's own Executor tests run.
+A contract the SDK makes signs its Arkade Script with the operator's key, so arkd runs that script itself, which takes arkd `v0.9.27` or later. arkade-regtest defaults to `v0.9.29`, the arkd the SDK's own Executor tests run, since [arkade-regtest#99](https://github.com/ArkLabsHQ/arkade-regtest/pull/99); the env file sets it anyway, so a checkout from before it runs it too.
 
 [arkade-regtest](https://github.com/ArkLabsHQ/arkade-regtest) is Docker images plus a Node CLI: Bitcoin Core, mempool (Esplora under `/api`), arkd, and the emulator. Docker with the compose plugin, and Node 18 or newer. No `npm install` inside `regtest/`. Ignore that directory. `start` initializes the `ark` client and seeds it with offchain funds.
 
