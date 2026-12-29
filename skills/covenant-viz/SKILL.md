@@ -105,6 +105,7 @@ flowchart LR
 - `muted` is a continuation of an input, change, and an input that is context for the subject.
 - Node ids stay short (`I0`, `TX`, `O0`). The label carries the index.
 - A presigned lattice names the pool output, the lattice root, and one slot per member. It does not invent indexes the script does not have.
+- A function that reads `tx.proof` is spent by a proof that joins a batch, and the circle says so. Keep the indexes the script writes: input 0 of a proof is its message, so the coin is `in 1`. An output the batch pays to a bitcoin address is a rectangle that says `onchain`, with the dotted edge of the check that pins it. Do not draw the message.
 - The refused picture uses this same shape. The circle says `rejected` and the `require` that fails: the deadline already passed, a second copy of the same script, or a pinned output whose script or amount fails. An output the script does not pin stays unconstrained. The prose says the picture may fail to balance. Leave the failing outputs as they are.
 
 ## Amounts

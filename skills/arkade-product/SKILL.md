@@ -31,6 +31,8 @@ If the output scripts are arguments of the function, its signer can pay themselv
 
 If the funder must sign every later spend, they have to be online. A standing order names the outputs in the address they fund, so a later transaction spends it without them. A contract that continues itself can take that order as another input and draw the value in. When the payee or the deadline must be chosen at a later call, this call pays a staging output. The next call of that coin pays or rolls. The original constructor does not store that choice.
 
+A payout to a bitcoin address needs a batch, and somebody has to be there when the batch is signed. Pin the address in the script of the coin that pays it, and an executor is that somebody: it sends the coin out in its next batch. Neither the payer nor the payee comes online. `arkade-executor` is that step.
+
 ## A token is the right
 
 `checkSig` keeps a pubkey in the transaction. A token dispensed onto the receiver's script is the right instead. They exercise it by spending that coin and burning the token. The contract checks the burn. It does not ask for their signature.

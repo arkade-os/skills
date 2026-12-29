@@ -22,7 +22,7 @@ ENV
 node regtest/regtest.mjs start --env .env.regtest --profile ark
 ```
 
-A contract the SDK makes signs its Arkade Script with the operator's key, so arkd runs that script itself, which takes arkd `v0.9.27` or later. arkade-regtest still pins `v0.9.25`, so the env file sets `v0.9.29`, the arkd the SDK's own Executor tests run.
+A contract the SDK makes signs its Arkade Script with the operator's key, so arkd runs that script itself, which takes arkd `v0.9.27` or later. arkade-regtest defaults to `v0.9.29`, the arkd the SDK's own Executor tests run, and the env file pins it so a later default does not change the test.
 
 [arkade-regtest](https://github.com/ArkLabsHQ/arkade-regtest) is Docker images plus a Node CLI: Bitcoin Core, mempool (Esplora under `/api`), arkd, and the emulator. Docker with the compose plugin, and Node 18 or newer. No `npm install` inside `regtest/`. Ignore that directory. `start` initializes the `ark` client and seeds it with offchain funds.
 
@@ -75,7 +75,7 @@ The test is the contract's real life, in order, in this one file: the stack answ
 
 One of those steps sends sats to the contract address and fails if the UI counts that coin as the contract's position. A direct send creates a second coin beside the one the contract continues. Only a spend that pays the continuation script changes the position the contract tracks.
 
-Virtual txids are not on Esplora. Assert through the indexer. Mine, then ask Esplora, only for an unrolled exit.
+Virtual txids are not on Esplora. Assert through the indexer. Mine, then ask Esplora, only for what is onchain: an unrolled exit, or the bitcoin address a batch paid. That payout is an output of the batch's commitment transaction: mine one block, then `GET /address/<address>/utxo` lists it. `arkade-executor` has the step where nobody attends the batch.
 
 A refused cosignature on a spend through a function with Arkade Script comes from a key mismatch, when `client.isOperatorKey(contract.keys.emulatorKey)` is false, or from an arkd older than `v0.9.27`, which does not run Arkade Script. Check both before changing the program.
 

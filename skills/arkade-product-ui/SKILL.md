@@ -28,6 +28,8 @@ Numbers the user sees are the integers the covenant computes, in the units the c
 
 Say when the page does not broadcast. A hash of the form fields is not a script, an address, or a payment.
 
+A payout to a bitcoin address that an executor completes has two states. Sent: the coin is at the exit address, and the page is free to close. Paid: a batch carried the payee's output onchain. Show sent as sent, never as paid. When the coin came back to the wallet instead, say the payee was not paid.
+
 Show each clock the contract defines, under the name `writing-arkade-programs` gives it. One control does not stand for two of them. Enable a spend that the operator cosigns when `getUtxos()` returns a spendable coin. For an `older` exit, track the unrolled onchain output and its maturity separately; show a loader while that state is unknown.
 
 External data fails closed. Show the failure. Do not substitute a price, a balance, or a confirmation the feed did not return. A price control exists only when the README has a price function, because the script reads a public number and the payment changes with it.

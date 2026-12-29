@@ -10,7 +10,7 @@ description: >
 
 # Spend any Arkade contract
 
-This skill is used from a fresh project. The artifact is produced by the `writing-arkade-programs` skill (`arkadec` `0.2.0` from [arkade-os/compiler](https://github.com/arkade-os/compiler), or `@arkade-os/sdk/compiler` with `@arkade-os/compiler` `0.2.0`). `covenant-viz` has already drawn the transactions. This skill spends a contract made from that committed JSON. The same steps cover any contract. Function names on `contract.functions` are the function names in the `.ark` file. Spend the outputs that function checks. If the transaction omitted one, regenerate the README. Do not add an output the function does not check. When the spend is not exact and the function does not pin `tx.numOutputs`, the change `.change(script)` adds is drawn unconstrained.
+This skill is used from a fresh project. The artifact is produced by the `writing-arkade-programs` skill (`arkadec` `0.3.0` from [arkade-os/compiler](https://github.com/arkade-os/compiler), or `@arkade-os/sdk/compiler` with `@arkade-os/compiler` `0.3.0`). `covenant-viz` has already drawn the transactions. This skill spends a contract made from that committed JSON. The same steps cover any contract. Function names on `contract.functions` are the function names in the `.ark` file. Spend the outputs that function checks. If the transaction omitted one, regenerate the README. Do not add an output the function does not check. When the spend is not exact and the function does not pin `tx.numOutputs`, the change `.change(script)` adds is drawn unconstrained.
 
 Pull the SDK. It is not already in this project.
 
@@ -18,7 +18,7 @@ Pull the SDK. It is not already in this project.
 pnpm add @arkade-os/sdk
 ```
 
-`@arkade-os/sdk` 0.5.24 or later is that package. `arkade.programFromArtifact` reads the `arkadec` artifact. It is not a separate named export. Do not clone the SDK, and do not pin an older tarball.
+`@arkade-os/sdk` 0.5.26 or later is that package. `arkade.programFromArtifact` reads the `arkadec` artifact. It is not a separate named export. Do not clone the SDK, and do not pin an older tarball.
 
 ## Ownership
 
@@ -30,7 +30,7 @@ pnpm add @arkade-os/sdk
 
 ## Load the artifact
 
-Artifacts from compiler `0.1.0` and later need SDK 0.5.15 or later. That release added [ts-sdk#1266](https://github.com/arkade-os/ts-sdk/pull/1266) (operator key and exit delay), [ts-sdk#1271](https://github.com/arkade-os/ts-sdk/pull/1271) (nested arrays, `AssetGroupInput` and `AssetGroupOutput`) and [ts-sdk#1235](https://github.com/arkade-os/ts-sdk/pull/1235) (`{ contracts }`). Artifacts from compiler `0.2.0` need SDK 0.5.21 or later, which links children by `0.2.0`'s name-free `codeHash`. SDK 0.5.14 throws one of these before the contract has an address:
+Artifacts from compiler `0.1.0` and later need SDK 0.5.15 or later. That release added [ts-sdk#1266](https://github.com/arkade-os/ts-sdk/pull/1266) (operator key and exit delay), [ts-sdk#1271](https://github.com/arkade-os/ts-sdk/pull/1271) (nested arrays, `AssetGroupInput` and `AssetGroupOutput`) and [ts-sdk#1235](https://github.com/arkade-os/ts-sdk/pull/1235) (`{ contracts }`). Artifacts from compiler `0.2.0` and later need SDK 0.5.21 or later, which links children by the name-free `codeHash`. Compiler `0.3.0` keeps that artifact format, and SDK 0.5.26 is the first whose peer range takes `@arkade-os/compiler` `0.3.x`. SDK 0.5.14 throws one of these before the contract has an address:
 
 - `covenant leaf must sign with the emulator or a tweaked constructor key`
 - `'$OPERATOR_KEY' is referenced but not declared in program params`, or the same for `'$OPERATOR_EXIT_DELAY'`
@@ -49,11 +49,11 @@ const program = arkade.programFromArtifact(artifact, { singleOperatorKey: true }
 
 Pass `singleOperatorKey: true` for a new contract. Leaving it out is deprecated and reads the artifact as SDK 0.5.17 did. Pass `false` only to derive again an address that was issued that way.
 
-`arkade.programFromArtifact` reads compiler `0.2.0` and `0.1.x` artifacts (and keeps reading `0.1.0-rc.1` artifacts) while preserving the compiler's opcodes. An artifact `functions` array is not a `Program`; `parseProgram` rejects it and points here. `formatVersion`, when present, is 1. Ignore `updatedAt` when diffing artifacts. Pass a build's debug file as `{ debug }` (or bare `debug`) to attach `sourceMap` entries. To compile `.ark` sources directly in JS/TS, import `compile(input, { singleOperatorKey: true, contracts, debug })` from `@arkade-os/sdk/compiler` with the optional peer `@arkade-os/compiler` (`^0.2.0`); it returns `{ program, artifact, contracts, debug?, diagnostics }`, where `contracts` holds the artifacts of the children the source instantiates. Recompiling an older `0.1.0-rc.1` program with `0.1.0` can change its Arkade Script and therefore the address of a contract made from it; stored contracts keep the `Program` they were created with.
+`arkade.programFromArtifact` reads compiler `0.3.0`, `0.2.0` and `0.1.x` artifacts (and keeps reading `0.1.0-rc.1` artifacts) while preserving the compiler's opcodes. An artifact `functions` array is not a `Program`; `parseProgram` rejects it and points here. `formatVersion`, when present, is 1. Ignore `updatedAt` when diffing artifacts. Pass a build's debug file as `{ debug }` (or bare `debug`) to attach `sourceMap` entries. To compile `.ark` sources directly in JS/TS, import `compile(input, { singleOperatorKey: true, contracts, debug })` from `@arkade-os/sdk/compiler` with the optional peer `@arkade-os/compiler` (`0.3.0`); it returns `{ program, artifact, contracts, debug?, diagnostics }`, where `contracts` holds the artifacts of the children the source instantiates. Recompiling a program with a newer compiler, `0.2.0` to `0.3.0` included, can change its Arkade Script and therefore the address of a contract made from it; stored contracts keep the `Program` they were created with.
 
 Compiler `0.1.0` and later emit `<OPERATOR_KEY>`, `<OPERATOR_KEY:fn>`, and `<OPERATOR_EXIT_DELAY>`. `programFromArtifact` reads `<OPERATOR_KEY>` as the `operatorKey` param and `<OPERATOR_EXIT_DELAY>` as `OPERATOR_EXIT_DELAY`. With `singleOperatorKey: true`, `<OPERATOR_KEY:fn>` is the operator's signer key tweaked by the function's Arkade Script, which the operator runs before it cosigns. With `false`, `programFromArtifact` expands `<OPERATOR_KEY:fn>` into `<OPERATOR_KEY>` plus `<EMULATOR_KEY:fn>` (or `<EMULATOR_KEY:fn>` alone in a function with a CSV delay, without duplicating `<OPERATOR_KEY>` if it is already present), as contracts from SDK 0.5.17 and earlier were built. `OP_MERKLEBRANCHROOT` is the canonical opcode name (`OP_MERKLEBRANCHVERIFY` remains an encode alias). `checkTime` is `OP_CHECKTIME`.
 
-When a program instantiates child contracts with `new`, pass the artifact of every child program it uses, directly or transitively, as one flat array in any order, in `options.contracts` on `programFromArtifact` or `compile`. The SDK recomputes each child's `codeHash` and checks it against the parent's `contracts` pin. It accepts both forms: `0.2.0` hashes a copy with every identifier renamed by position, so a child links whatever its `contractName`, and `0.1.x` hashes compact JSON excluding `source`, `compiler`, `updatedAt`, `fingerprint`, and `codeHash`, in `arkadec`'s own key order. Keep the JSON `arkadec` wrote verbatim without reordering keys (for example, do not round-trip child artifacts through Postgres `jsonb`), or `codeHash` verification fails. Pre-`0.1.0` parent artifacts without `contracts` pins are refused. `client.contract()` compiles each child with the contract's `operatorKey`, `emulatorKey`, and `client.operatorExitDelay` from only the parent's mapped values (a child's `user` never falls back to the client's identity key), recurses for grandchildren, and binds each `contract_…` `bytes32` parameter to that child's 32-byte witness program automatically. Do not pass `contract_…` by hand; a mismatched value throws.
+When a program instantiates child contracts with `new`, pass the artifact of every child program it uses, directly or transitively, as one flat array in any order, in `options.contracts` on `programFromArtifact` or `compile`. The SDK recomputes each child's `codeHash` and checks it against the parent's `contracts` pin. It accepts both forms: `0.2.0` and later hash a copy with every identifier renamed by position, so a child links whatever its `contractName`, and `0.1.x` hashes compact JSON excluding `source`, `compiler`, `updatedAt`, `fingerprint`, and `codeHash`, in `arkadec`'s own key order. Keep the JSON `arkadec` wrote verbatim without reordering keys (for example, do not round-trip child artifacts through Postgres `jsonb`), or `codeHash` verification fails. Pre-`0.1.0` parent artifacts without `contracts` pins are refused. `client.contract()` compiles each child with the contract's `operatorKey`, `emulatorKey`, and `client.operatorExitDelay` from only the parent's mapped values (a child's `user` never falls back to the client's identity key), recurses for grandchildren, and binds each `contract_…` `bytes32` parameter to that child's 32-byte witness program automatically. Do not pass `contract_…` by hand; a mismatched value throws.
 
 `older(operatorExitDelay)` is the exit path. Compiler `0.1.0` and later emit `<OPERATOR_EXIT_DELAY>` (older artifacts emit `<SERVER_EXIT_DELAY>`). That name is not a constructor parameter. Do not declare `exit` or `exitDelay`, and do not pass one. `arkade.programFromArtifact` reads both as `OPERATOR_EXIT_DELAY` and binds the CSV as a sequence. `client.contract()` fills it from `getInfo().unilateralExitDelay`, as the BIP68 sequence, the same way an omitted `operatorKey` is filled from `client.operatorKey`. A different value is refused. A seconds delay that is not a multiple of 512 is refused. Do not change `csv.type`. If the installed SDK rejects `<OPERATOR_EXIT_DELAY>` or leaves `$OPERATOR_EXIT_DELAY` undeclared, that package is behind compiler `0.1.0`. Do not put the delay back in the constructor.
 
@@ -132,6 +132,28 @@ await contract.functions
 
 `.build()` assembles without broadcasting. `.build()` and `.send()` throw when the path has `older`: the offchain builder would create a fresh checkpoint. That exit spends the unrolled onchain output. Take `contract.leafScript(index)`, set the input sequence to that path's CSV sequence, sign input 0 with each required key, and broadcast that transaction.
 
+## Pay an onchain address
+
+A contract coin is offchain. A bitcoin address is paid by a batch, a collaborative exit, and a page that joins that batch itself stays open until it is signed. With an Executor the page only makes an offchain payment, to an Arkade address that already names the payee, and the executor exits that coin in its next batch. This takes a `Wallet` created with `executorProvider: new RestExecutorProvider(url)` and an executor that lists the `collab_exit` template the SDK names, v0.0.9 or later. `arkade-executor` describes that template.
+
+```ts
+import { createDefaultPaymentRouter, COLLAB_EXIT_RAIL } from "@arkade-os/sdk";
+
+const router = createDefaultPaymentRouter(wallet);
+const quote = await router.route({ raw: "tb1q…", amount: 50_000 });
+const handle = await quote.send();
+handle.subscribe(({ status, result, error }) => {
+    // "sent": the exit coin is funded. Store result.txid and result.contractAddress.
+    // "settled": the executor exited it. "failed": the wallet took the coin back.
+});
+```
+
+- `quote.railId` is `COLLAB_EXIT_RAIL` when the executor takes the payment. The router leaves it to `onchain`, the exit the page attends, for a wallet without an executor, an address that is not segwit, an amount under 546 sats or outside the operator's `utxoMinAmount` and `utxoMaxAmount`, coins that cannot cover the amount plus the fee offchain, and a payment the wallet's onchain coins can make at once. Only coins that expire more than 75 minutes after the send count, so that a coin the executor does not exit can still come back.
+- `quote.fee` is the operator's fee at the time of the quote, and `quote.total` is what leaves the wallet. The executor takes the fee it is actually charged out of that coin, up to twice the quoted fee, or the quoted fee plus 500 sats when that is more. The payee gets `amount` at the quoted fee, less when the fee rose, and never under `quote.minAmount`. `router.remove(COLLAB_EXIT_RAIL)` keeps every exit on `onchain` when the amount must be exact.
+- `sent` is not paid. `settled()` waits for the batch, or over an hour when the exit fails: unblock the screen on `sent`, or pass `timeoutMs`. `failed` carries a `CollabExitReturnedError`: the coin is back in the wallet, and the payee was not paid.
+- After a reload the handle is gone. `(await wallet.getExecutorManager()).collabExitStatus(contractAddress, txid)` answers `pending`, `exited` or `returned`, with the txid of the batch or of the return. `pending` is not known yet: the coin may still exit, so do not pay again.
+- A contract's own spend pays the same way. `registerCollabExit(destination, { maxFee })` on the executor manager returns the exit `address`, and `.to(ArkAddress.decode(address).pkScript, value)` pays it. Check `supportsCollabExit()` first. The fee, at most `maxFee`, comes out of that coin, so send the payout plus the fee, and keep the payout at or above the operator's `utxoMinAmount`. The wallet's identity key owns the exit coin: a running wallet sends one that was not exited after an hour back to `wallet.getAddress()`. So the wallet that registers is the one a failed exit returns to. When a contract pays someone else, their wallet registers and hands over the address.
+
 ## Watch
 
 ```ts
@@ -157,6 +179,6 @@ The indexer coin at txid:vout is the position. `isSpent` false means open. `spen
 
 Leave `metadata.genericallySpendable` unset unless this contract's coins are safe in a generic wallet send. The arkade handler treats anything but explicit `true` as not generically spendable, and `createContract` is first-writer-wins for that script.
 
-Do not poll Esplora for a virtual transaction id. `GET /api/tx/<virtualTxid>` is 404. Ask Mempool only about a transaction that has been unrolled. On mutinynet that Esplora API is `https://mempool.mutinynet.arkade.sh/api`. The Arkade explorer is `https://explorer.mutinynet.arkade.sh/`.
+Do not poll Esplora for a virtual transaction id. `GET /api/tx/<virtualTxid>` is 404. Ask Mempool only about a transaction that is onchain: one that has been unrolled, or a batch's commitment transaction, which is what pays the address of a collaborative exit. On mutinynet that Esplora API is `https://mempool.mutinynet.arkade.sh/api`. The Arkade explorer is `https://explorer.mutinynet.arkade.sh/`.
 
 `checkTime` reads the operator's enclave clock, in unix seconds. `older(operatorExitDelay)` has not started before unroll. The delay is `client.operatorExitDelay`, the operator's `unilateralExitDelay`. The session fills `<OPERATOR_EXIT_DELAY>`. Do not pass it.
