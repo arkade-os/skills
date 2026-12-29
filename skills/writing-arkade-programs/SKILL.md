@@ -11,15 +11,15 @@ description: >
 
 # Writing Arkade Programs
 
-This skill is used from a fresh project. Use compiler `0.2.0` (`arkadec` on GitHub Releases, `cargo install arkade-compiler --version 0.2.0 --locked`, or `@arkade-os/compiler` `0.2.0` for JS/TS). `@arkade-os/sdk` 0.5.24 accepts compiler `^0.1.0 || ^0.2.0`, so stay on `0.2.0` until the SDK accepts a newer one. Clone that tag for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
+This skill is used from a fresh project. Use compiler `0.3.0` (`arkadec` on GitHub Releases, `cargo install arkade-compiler --version 0.3.0 --locked`, or `@arkade-os/compiler` `0.3.0` for JS/TS). `@arkade-os/sdk` 0.5.26 accepts compiler `^0.1.0 || ^0.2.0 || ^0.3.0`, and earlier releases stop at `0.2.x`, so pair `0.3.0` with SDK 0.5.26 or later. Clone that tag for `compiler/examples/`, the grammar, and source builds when no `arkadec` binary is installed.
 
 ```bash
-git clone --depth 1 --branch v0.2.0 https://github.com/arkade-os/compiler.git compiler
+git clone --depth 1 --branch v0.3.0 https://github.com/arkade-os/compiler.git compiler
 ```
 
-Ignore `compiler/`. Compiler `0.2.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by a `codeHash` that leaves names out, so renaming a contract, function, parameter or struct keeps it. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
+Ignore `compiler/`. Compiler `0.3.0` compares `.script` (a `ScriptPubKey`), emits `<OPERATOR_KEY:fn>` and `<OPERATOR_EXIT_DELAY>`, and pins each child program by a `codeHash` that leaves names out, so renaming a contract, function, parameter or struct keeps it. Commit the `.ark` file, the artifact, and the `covenant-viz` README in one commit. Leave the compiler checkout untracked. Paths below are inside the clone.
 
-Open each `.ark` file with `pragma arkade ^0.2.0;`. The compiler enforces the pragma against its version. Recompiling a `0.1.x` program with `0.2.0` changes every `codeHash` and `contracts` pin, so keep the original artifact for a contract already deployed.
+Open each `.ark` file with `pragma arkade ^0.3.0;`. The compiler enforces the pragma against its version: `0.3.0` refuses a file that says `^0.2.0`. Recompiling a `0.2.0` program with `0.3.0` changes the Arkade Script of most functions, and with it the address, the `codeHash` and a parent's `contracts` pin. Keep the original artifact for a contract already deployed, and recompile a parent and its children together. The ABI, the tapscript leaves and the witness layouts stay the same.
 
 Run `arkade-product` first. This file records those choices. It does not invent them.
 
@@ -77,6 +77,29 @@ function postpone() {
 
 `Staging` is an imported child program, and `new` arguments must be whole constructor parameters, constants, or literals. Witnesses and computed expressions are refused, so a variable amount moves in the output's `value` or assets. The original constructor never stored the payee. The later call is the one that pays, and it still has to name its outputs from its own rules. An argument that lets the caller pick any script is the same hole as an unpinned output.
 
+## A batch pays an onchain address
+
+An offchain spend pays Arkade outputs only. A bitcoin address is paid by a batch: the coin joins it through a proof, and the batch's commitment transaction carries the output. A function allows that by reading the message the proof signs. The payee is pinned in the constructor like any other output.
+
+```ark
+function collabExit() {
+  require(tx.proof.field("type") == "register");
+  require(tx.proof.field("onchain_output_indexes") == "[1]");
+  require(this.activeInputIndex == 1);
+  require(tx.outputs[1].script == destination);
+  require(tx.outputs[1].value + maxFee >= tx.input.current.value);
+}
+```
+
+`destination` is a constructor `ScriptPubKey`, so the payee is a segwit address. `maxFee` is a constructor `int`, the most the batch may take from the payout.
+
+- Input 0 of a proof is its message, so this coin is input 1. Pinning `this.activeInputIndex` makes it one coin per proof. Without it, two coins of this script could both be spent for the one payout.
+- A proof places its offchain outputs, then the extension, then its onchain outputs. With no offchain output the payout is output 1.
+- The message lists the onchain outputs as text, `"[1]"`. Compare the whole list. An output it does not list stays a virtual one in the batch's tree, and a bitcoin wallet never sees it.
+- Check `"type"` first: `onchain_output_indexes` is a field of a `register` message.
+
+Nobody signs this function. Anyone who can build the proof can run it, and it can only pay `destination`. Put the owner's way back beside it: a tapscript the owner and `operator` sign, and the exit path. `arkade-executor` has the template that makes an executor send this proof in its next batch, so the payer does not wait for the batch.
+
 ## A token is the right
 
 `checkSig` means that pubkey has to be online. A token on a script the receiver can spend is the right instead. Dispense it onto their script. Exercising the right spends that coin and burns the token: the group leaves with fewer units than it entered, or the units go to an output the contract names and nobody can spend.
@@ -100,7 +123,7 @@ The first issuance leaves one unit of the control asset on the coin. A reissue c
 
 ## Start from working code
 
-Read the closest programs in `compiler/examples/`, then verify syntax against `compiler/src/parser/grammar.pest` and behavior against the compiler and tests. Treat examples and tests as authoritative when prose disagrees.
+Read the closest programs in `compiler/examples/`, then verify syntax against `compiler/src/front/syntax/parser/grammar.pest` and behavior against the compiler and tests. Treat examples and tests as authoritative when prose disagrees.
 
 Compile early:
 
@@ -115,7 +138,7 @@ cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contrac
 - Continue the same contract with `tx.outputs[i].script == tx.input.current.script` or `this.tunnel(...)`; a program cannot instantiate itself.
 - Instantiate a different imported program with `new ChildContract(...)` (using only whole constructor parameters, constants, or literals) and assert its output script and minimum value. `tx.outputs[i].script` is a `ScriptPubKey` with `program` and `version`, not the `5120…` script a transaction pays. `new` returns that struct at witness version 1, so the comparison checks the program and the version. Bind the script and read `.program` only when the version must stay out of the check. `tx.input.current.script` is the same struct (`this.activeBytecode` is removed). A destination parameter is a `ScriptPubKey`, not a `bytes32`.
 - Use `function name(...) { ... }` for introspection and state-transition rules. It compiles to Arkade Script, which the operator runs before it cosigns.
-- Use `function name(...) tapscript { ... }` only for signatures, hashes, and timelocks supported by `compiler/src/compiler/tapscript.rs`.
+- Use `function name(...) tapscript { ... }` only for signatures, hashes, and timelocks supported by `compiler/src/front/tapscript/leaf.rs`.
 - Every function has **Bitcoin-enforceable** conditions in its tapscript, and it may also have **operator-enforced** conditions in Arkade Script. The two words describe conditions, never the function. A `function` with no modifier declares Arkade Script, and every tapscript that tweaks a key to it shares that Arkade Script. A tapscript bound to no other function has only Bitcoin-enforceable conditions. The compiler's messages say "Arkade Script function" and "tapscript function" for the two source forms.
 - One function can have conditions of both kinds: a hashlock and an N-of-N multisig in its tapscript, and introspection in its Arkade Script. Bitcoin can enforce the first, and only the operator runs the second.
 
@@ -165,7 +188,7 @@ Do not mix time domains:
 
 - `checkTime(timestamp)` reads the operator's enclave clock in Unix seconds and compiles to `OP_CHECKTIME`. Put it in `require`. The operator runs that clock and can accept the spend early. An offchain spend of a function that uses it is rebuilt with nLockTime 0, so `tx.locktime` does not enforce the same deadline. If the operator is unavailable, the owner spends through the exit path: `older(operatorExitDelay)` on a tapscript the owner signs. A tokenized vault has no exit path. Neither clock is an application countdown.
 - `tx.locktime` reads Bitcoin nLockTime and is not a clock; reading it in Arkade Script is denied by default (`offchain-locktime` lint). CLTV is `after(...)` in tapscripts.
-- Write timelock literals as `older(blocks(n))`, `older(seconds(n))`, `after(blocks(height))`, or `after(seconds(timestamp))`. `seconds(n)` in `older` must be a multiple of 512 and compiles to the BIP68 time-based sequence. A parameter or a unitless literal is pushed raw, so a CSV parameter must already be the BIP68 sequence. The operator on a public network rejects block-type timelocks, so prefer `older(operatorExitDelay)` on exit paths. The CSV counter starts when the output is mined, not when the virtual output is created.
+- Write timelock literals as `older(blocks(n))`, `older(seconds(n))`, `after(blocks(height))`, or `after(seconds(timestamp))`. `seconds(n)` in `older` must be a multiple of 512 and compiles to the BIP68 time-based sequence. A parameter or a unitless literal is pushed raw, so a CSV parameter must already be the BIP68 sequence. A zero delay is refused: `older(0)`, like `older(blocks(0))`. The operator on a public network rejects block-type timelocks, so prefer `older(operatorExitDelay)` on exit paths. The CSV counter starts when the output is mined, not when the virtual output is created.
 - `tx.offchainTime` is gone.
 
 ```ark
@@ -190,7 +213,8 @@ Assume signed 64-bit intermediates and truncating integer division.
 - `==` and `!=` on `int`, `bool`, and `AssetGroup` compare numbers. A witness number that is not minimally encoded fails the spend.
 - Array reads and writes accept `int` index expressions (runtime indexes emit bounds checks). Nested fixed-size arrays such as `int[2][3]` work in constructors, structs, locals, and the parameters of functions without the `tapscript` modifier; `tapscript` parameters stay scalar.
 - Use `bytes2int`, `bytes2uint`, and `int2bytes` (`bin2num` and `num2bin` are removed). The `asset` scalar type is removed; use `AssetId`. `merkleRoot(...)` emits `OP_MERKLEBRANCHROOT`.
-- An unused local is denied by default (`unused-variable`). An unused function parameter is always an error, in a `tapscript` function too, and an unused constructor parameter warns (`unused-parameter`). An unsigned function with Arkade Script warns (`unsigned-spend-path`). Annotate an intentional lint with `@allow(lint, "reason")`, and run `arkadec --check` or `--explain <lint>` to inspect lints.
+- An unused local is denied by default (`unused-variable`). An unused function parameter is always an error, in a `tapscript` function too, and an unused constructor parameter warns (`unused-parameter`). `0.3.0` removed the `unsigned-spend-path` lint: a function that checks no signature no longer warns, and an attribute that still names it reports `unknown-lint`. Annotate an intentional lint with `@allow(lint, "reason")`, and run `arkadec --check` or `--explain <lint>` to inspect lints.
+- `abstract`, `is`, `override`, `super` and `virtual` are reserved since `0.3.0`. A contract, struct, field, constant, function, parameter or local with one of those names no longer compiles.
 - Use assignments as statements, not expressions.
 - Keep `require` messages short and descriptive.
 
@@ -222,7 +246,7 @@ arkadec path/to/contract.ark -o contract.artifact.json
 cargo run --manifest-path compiler/Cargo.toml -- path/to/contract.ark -o contract.artifact.json
 ```
 
-`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.2.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for a copy of `formatVersion` through `contracts` with every identifier renamed by position (`compiler/docs/artifact.md`, Verifying artifacts), and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
+`compile_file` loads the entry and its relative imports. `compile_sources(entry, files)` (and `@arkade-os/compiler` `0.3.0` / `@arkade-os/sdk/compiler`) compiles an in-memory project. Pass `--debug` to write a sibling `.debug.json` file (replacing the artifact extension, linked by `artifactFingerprint`) and `--check` to typecheck and lint without writing an artifact. The JSON shape is `formatVersion` (1), `contractName`, `structs` (absent when none), `constructorInputs`, `functions` (spend groups of `{ name, arkade?, leaves }`), `contracts` (when the program instantiates others with `new`, mapping each child name to its `codeHash`), `codeHash`, `source`, `compiler`, `updatedAt`, and `fingerprint`. Warnings are printed and are not in the artifact. Ignore `updatedAt` when diffing. `codeHash` is the sha256 of compact JSON for a copy of `formatVersion` through `contracts` with every identifier renamed by position (`compiler/docs/artifact.md`, Verifying artifacts), and `fingerprint` covers the artifact before `fingerprint` and `updatedAt`. `source.files` is every imported file, verbatim; recompile that bundle with the same compiler version.
 
 `constructorInputs` and `arkade.inputs` are the source ABI. Clients expand arrays (including nested fixed-size arrays such as `int[2][3]`, outermost index first) and structs into scalar leaves. A `ScriptPubKey` expands to `program` (`bytes`) then `version` (`int`). An `AssetId` expands to `txid` (`bytes32`) then `gidx` (`int`). `AssetGroupInput` and `AssetGroupOutput` each expand to `type`, `index`, `amount` (`int`). The Arkade Script's arguments are serialized in reverse `arkade.inputs` order. `<CONTRACT:Contract(<args>)>` placeholders are resolved by the SDK from the child artifacts passed in `options.contracts` and verified against `contracts` (`codeHash`).
 
@@ -235,6 +259,8 @@ One program or library per file. `import "./other.ark";` is relative to the impo
 `new Child(args)` checks the imported child's constructor, emits `<CONTRACT:Child(<args>)>`, and pins `Child`'s `codeHash` in the parent artifact's `contracts` map. Arguments must be whole constructor parameters, constants, or literals; witness values and computed expressions (such as struct fields) are rejected. Compile each instantiated child into its own artifact too, and pass all direct and transitive child artifacts in `programFromArtifact(artifact, { contracts: [...] })` (or `compile(input, { contracts: [...] })`). The SDK verifies each child's `codeHash` and derives its 32-byte witness program automatically; callers do not pass the `contract_…` parameter by hand. A destination parameter is a `ScriptPubKey`. The output a transaction pays still carries the full script, `OP_1` plus the 32-byte program.
 
 A program cannot instantiate itself, directly or through other programs. To continue the same contract on an output, compare against `tx.input.current.script` or use `this.tunnel(...)` (`compiler/examples/constant_product/cp_pool.ark`).
+
+Compiler `0.3.0` adds abstract contracts, for spend paths several programs share. An imported `abstract contract Base(params)` holds functions and tapscripts, and `contract Vault(...) is Base(args)` gets them as its own spend groups. Each argument is a constructor parameter of `Vault`, a constant or a literal. The artifact's `constructorInputs` are `Vault`'s own parameters. Only a body the base marks `virtual` can be replaced, by one marked `override`, so a path the base does not mark stays as written. An abstract contract is not an entry and cannot follow `new`. `compiler/docs/language/modules.md` has the rules.
 
 ## Continue state
 

@@ -1,10 +1,10 @@
 module check
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/arkade-os/arkd/pkg/ark-lib v0.8.1-0.20261124152330-e271ff2713c4
-	github.com/arkade-os/executor/pkg/template v0.0.0-20261214140255-5721927b9a06
+	github.com/arkade-os/executor/pkg/template v0.0.0-20261222135711-a465e57f5679
 	github.com/btcsuite/btcd/btcec/v2 v2.5.0
 	github.com/btcsuite/btcd/txscript/v2 v2.0.0
 )

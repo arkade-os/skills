@@ -44,7 +44,7 @@ The document is strict: unknown keys, keys in another case and `null` are refuse
 | Field | |
 |---|---|
 | `name` | |
-| `type` | as for an input; a `proof` lists its offchain outputs before its onchain ones |
+| `type` | as for an input; a `proof` lists its offchain outputs before its onchain ones, which the batch's commitment transaction pays |
 | `index` | every output states one or none does; they fill `0..n-1` once, the extension included |
 | `each` | an input: the output repeats for each coin of it, and takes from that input alone |
 | `value` | `{"from": input}`, `{"from": input, "amount": n}`, or a list of those |
@@ -64,7 +64,7 @@ Each input has exactly one draw without `amount`: the remainder. Two, or none, i
 
 The extension holds one packet per type, so two `emit` rules for one type are refused. In a proof the order is offchain outputs, the extension, then onchain outputs.
 
-**Schedule**: exactly one of `{"immediate": true}`, `{"before_expiry_seconds": n or "<int variable>"}` for an offchain input, `{"min_confirmations": n}` for an onchain input.
+**Schedule**: exactly one of `{"immediate": true}`, `{"before_expiry_seconds": n or "<int variable>"}` for an offchain input, `{"min_confirmations": n}` for an onchain input. A `proof` with no `before_expiry_seconds` input joins the next batch (executor v0.0.9 and later); one with such an input may be held until shortly before the coin expires.
 
 ## Bindings
 
@@ -176,6 +176,8 @@ At registration. The reply is the error text only, prefixed `invalid document: â
 | `input "x" needs exactly one remainder draw` | one output must take what is left of each input |
 | `every output states an index or none does` | index them all |
 | `indexed outputs place the extension with packets.output_index` | add it |
+| `a proof template lists its offchain outputs before its onchain ones` | reorder `outputs` |
+| `an intent places offchain outputs, the extension, then onchain outputs`, `an intent places its extension after the offchain outputs` | the indexes of a `proof` are in another order; with n offchain outputs the extension is index n and the onchain outputs follow |
 | `the schedule does not fit the input` | `before_expiry_seconds` on an onchain input, or `min_confirmations` on an offchain one |
 | `virtual templates must carry an arkade packet` (or `onchain`) | the template spends no function with a covenant |
 | `onchain templates must pay their fee` | add `fees` |
@@ -195,8 +197,12 @@ When a coin is there, the template finds it ineligible. These do not count towar
 | `expression: stack holds N elements` | an expression must leave one item |
 | `locktime N is not accepted by the spent leaves` | a stated locktime below the spent function's, or of the other kind (height against time) |
 | `an offchain output needs a valid taproot key` | a `5120<program>` whose 32 bytes are not a point on the curve; validate the program before registering the delegation |
+| `fee N exceeds the cap M`, `the template pays no fee, asked N` | the operator's fee is above `fees.max`, or the template has no `fees` and the operator asks one; the coin stays until the fee falls or its owner takes it back |
+| `output "x" holds N, minimum M` | what is left after the fee is under the operator's dust, for an onchain payout as for an offchain output |
 
 From arkd, when an executor submits the spend. These count toward disabling the template. `exit delay is too short` means an exit path of the coin has a delay below the operator's `unilateralExitDelay`. The delay is part of the address, so the fix is a new address; a leaf that names `<OPERATOR_EXIT_DELAY>` always has the operator's own.
+
+Two refusals from arkd do not count, because they are about the amount, not the template: `output N amount is lower than min utxo amount: M` and `output N amount is higher than max utxo amount: M`. An onchain payout must be at least the `utxoMinAmount` of arkd's `/v1/info`, and at most its `utxoMaxAmount` unless that is `-1`. The coin stays where it is.
 
 ## Streams
 

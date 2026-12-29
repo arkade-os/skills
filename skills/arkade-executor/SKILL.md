@@ -3,13 +3,15 @@ name: arkade-executor
 description: >
   Make an Arkade contract act while nobody is online: write an executord
   template, register it, and register a delegation so an executor renews,
-  refunds, publishes or forwards the coin by itself. Use for
+  refunds, publishes, forwards or exits the coin by itself. Use for
   arkade-os/executor, executord, `template/v1` documents, delegations,
   renewal before a coin expires, a refund after a deadline, a standing order
-  that completes later, and any "who sends this transaction when the user
-  closed the page" question. Use after writing-arkade-programs and
-  arkade-contract. Do not use for the contract's rules, or for a spend that
-  needs a signature or a fresh value at the time it happens.
+  that completes later, a payout to an onchain address in the next batch (a
+  non-interactive collaborative exit), and any "who sends this transaction
+  when the user closed the page" question. Use after
+  writing-arkade-programs and arkade-contract. Do not use for the contract's
+  rules, or for a spend that needs a signature or a fresh value at the time
+  it happens.
 ---
 
 # Run an Arkade contract with nobody online
@@ -38,7 +40,7 @@ It does not fit when it needs:
 
 A client cannot cancel a delegation. It ends when it expires (`expiresAt`) or when its coins are spent; only whoever runs the executor cancels one, and a cancelled delegation cannot be registered again.
 
-What usually fits: renew a coin before it expires, refund a deposit after its deadline, turn a paid deposit into the coin it was for (publish an offer, open a vault), board a confirmed onchain deposit, forward a payment to a fixed script.
+What usually fits: renew a coin before it expires, refund a deposit after its deadline, turn a paid deposit into the coin it was for (publish an offer, open a vault), board a confirmed onchain deposit, forward a payment to a fixed script, pay a fixed onchain address from the next batch.
 
 If the step you want does not fit, that is a contract question, not a template one. Add a function whose only conditions are time and the shape of the outputs, then template that.
 
@@ -114,17 +116,17 @@ A template is strict JSON: an unknown key, a key in another case or a `null` is 
 | `type` | What an executor sends | `fees` | Inputs |
 |---|---|---|---|
 | `virtual` | an offchain transaction | refused: the outputs take the whole input | offchain |
-| `proof` | a proof that joins a batch (renewal, boarding) | `{"from": input, "max": n}`, the most that may leave | offchain, or `"type": "onchain"` for a boarding deposit |
+| `proof` | a proof that joins a batch (renewal, boarding, a payout to an onchain address) | `{"from": input, "max": n}`, the most that may leave | offchain, or `"type": "onchain"` for a boarding deposit |
 | `onchain` | a bitcoin transaction | required, as for `proof` | onchain |
 
 A `virtual` or `onchain` template must spend at least one function with a covenant: `virtual templates must carry an arkade packet`.
 
-`delegation.schedule` says when an input is due. With none, a coin is spent as soon as it is there. `{"before_expiry_seconds": n}` waits until that long before an offchain coin expires. `{"min_confirmations": n}` waits for an onchain coin to be buried.
+`delegation.schedule` says when an input is due. With none, a coin is spent as soon as it is there, and `{"immediate": true}` says so in the document. `{"before_expiry_seconds": n}` waits until that long before an offchain coin expires. `{"min_confirmations": n}` waits for an onchain coin to be buried. A `proof` with no input that waits for its expiry goes in the next batch.
 
 - **Arguments** bind every constructor field, by its flattened name: a struct parameter `AssetId oracleId` is `"oracleId.txid"` and `"oracleId.gidx"`, a `ScriptPubKey to` is `"to.program"` and `"to.version"`, an array `pubkey[2] guards` is `"guards.0"` and `"guards.1"`. An argument depends only on variables: an expression in it that reads the input, its assets or the time makes every delegation fail (`a watch needs context-free contract arguments`). A contract the covenant instantiates is one more argument, named as its placeholder without the outer brackets: `"CONTRACT:SingleSig(<receiver>)": {"program": "payout"}`, or a `bytes32`.
 - **A binding** is an integer, a boolean, or a string that concatenates hex, `<variable>` and `$(expression)`. `"5120<program>"` is a taproot output script. `"$(<pk> 1 32 OP_SUBSTR)"` runs Script at build time and must leave exactly one item, here the x-only key of a 33-byte one. One space between tokens, no nesting.
-- **Outputs** take every sat of every input exactly once: each input needs exactly one draw with no `amount`, the remainder. `locking` is `{"from": input}` for the same script, `{"contract": {...}}` for a contract, or a script string.
-- **Indexes.** Outputs take the order of the list, and the extension output goes last (in a `proof`, after the offchain outputs). To put the extension elsewhere, give every output an `"index"` and place the extension with `"packets": {"output_index": n}`. Either every output has an index or none.
+- **Outputs** take every sat of every input exactly once: each input needs exactly one draw with no `amount`, the remainder. `locking` is `{"from": input}` for the same script, `{"contract": {...}}` for a contract, or a script string. In a `proof`, an output with `"type": "onchain"` is paid by the batch's commitment transaction: see [Pay an onchain address](#pay-an-onchain-address).
+- **Indexes.** Outputs take the order of the list, and the extension output goes last (in a `proof`, after the offchain outputs and before the onchain ones). To put the extension elsewhere, give every output an `"index"` and place the extension with `"packets": {"output_index": n}`. Either every output has an index or none.
 - **A locktime in the function** needs no field. An executor reads `OP_CHECKLOCKTIMEVERIFY` from the spent leaf and waits for it. Write every deadline as `require(after(deadline))` in the `tapscript` function the template spends, beside `checkSig(operatorSig, tweak(operator, fn))`. An executor does not read `checkTime` from the Arkade Script, so it tries the spend as soon as the coin arrives, and arkd refuses it every time until the time comes; those refusals count toward switching the template off. A `proof` may spend such a leaf for an offchain input, not for an onchain one.
 - **A deadline must come before the coin expires.** An offchain coin that expires is swept by the operator, and no template spends it.
 
@@ -228,13 +230,79 @@ function renew() {
 }
 ```
 
-Compiler `0.2.0` writes the four shared checks as one statement, `requireRenewal(renewalWindow, {script: true, value: false, assets: true});`, followed by the fee check. It emits them together, before the fee check, so the script differs from `DelegatedVtxo`'s. Keep the long form above when the address must match the default's.
+`requireRenewal(renewalWindow, {script: true, value: false, assets: true});` writes the four shared checks as one statement, followed by the fee check. The compiler emits them together, before the fee check, so the script differs from `DelegatedVtxo`'s, with compiler `0.3.0` as with `0.2.0`. Keep the long form above when the address must match the default's. The long form is the same script under both compilers, so the default's address does not depend on which of them built it. The artifact and template ids still differ: an artifact's id covers its `asm` as text, and `0.3.0` writes `OP_1` where `0.2.0` wrote `1`.
 
 - **Input 0 of a proof is its message.** The coin at input `i` pays output `i - 1`, hence `activeInputIndex - 1`.
 - **The window is when a coin becomes eligible, not when it is renewed.** A template that pays fees is never due before half the coin's life, whatever the window, so it does not pay in every batch. An executor may then hold it until shortly before it expires (`EXECUTOR_RESERVE`, 15 minutes by default) so that renewals share a batch. Do not read a coin that is inside its window and not yet renewed as a failure.
 - **Leave room for the fee.** The coin must hold its dust plus `maxFee`. A coin that the fee would push under dust is skipped: it is not renewed and it does not count as a failure, so it expires quietly.
 - **A new coin expires with the earliest coin it was made from.** A counterparty can spend an old coin next to yours and shorten its life. Renewal is what puts it back.
 - **Carry the state.** `copy` the packets the contract reads and route the assets, as above. A renewal that drops them leaves a coin its own script can no longer spend.
+
+## Pay an onchain address
+
+A coin reaches a bitcoin address through a batch: the commitment transaction pays the address. That is a collaborative exit, and a wallet that does it itself stays online until the batch is signed. A `proof` template with an `onchain` output does it with nobody there. Executor v0.0.9 and later register one at startup, `collab_exit`, over `DelegatedCollabExit` in its `templates/artifacts/`. The contract takes an `owner`, an `exitDelay`, a `ScriptPubKey destination` and a `maxFee`, and exits with:
+
+```solidity
+function collabExit() {
+  require(tx.proof.field("type") == "register");
+  require(tx.proof.field("onchain_output_indexes") == "[1]");
+  require(this.activeInputIndex == 1);
+  require(tx.outputs[1].script == destination);
+  require(tx.outputs[1].value + maxFee >= tx.input.current.value);
+}
+```
+
+```json
+{
+  "format": "template/v1",
+  "type": "proof",
+  "variables": {"owner": "pubkey", "exit_delay": "int", "dest_version": "int",
+                "dest_program": "bytes", "dest_script": "bytes", "max_fee": "int"},
+  "inputs": [{
+    "name": "funds",
+    "contract": {
+      "definition": {"artifact": "<64 hex id of DelegatedCollabExit>"},
+      "arguments": {"owner": "<owner>", "exitDelay": "<exit_delay>",
+                    "destination.version": "<dest_version>",
+                    "destination.program": "<dest_program>", "maxFee": "<max_fee>"}
+    },
+    "spend": {"function": "collabExit", "leaf": "collabExit"}
+  }],
+  "outputs": [{
+    "name": "payout",
+    "type": "onchain",
+    "value": {"from": "funds"},
+    "locking": "<dest_script>"
+  }],
+  "fees": {"from": "funds", "max": "<max_fee>"},
+  "delegation": {"schedule": {"funds": {"immediate": true}}}
+}
+```
+
+Register a delegation with the payee's script, then pay the address it returns. Any offchain payment does: a wallet's send, or the output of a contract's own spend. The executor exits each coin that arrives there.
+
+- **The payee is part of the address.** `destination` is a constructor field, so the address a coin is sent to already names who is paid. An executor cannot pay anyone else. A `ScriptPubKey` is a witness version and a program, so the payee is a segwit address (`bc1q…`, `bc1p…`), never a legacy one.
+- **Three variables, one script.** `dest_version` and `dest_program` fill the constructor, and `dest_script` is the whole output script the batch pays: the version, the program's length, the program. For a P2WPKH `bc1q…` they are `""` (0 is the empty string, and `"00"` is refused), the 20-byte program and `0014<program>`. For a `bc1p…` they are `"01"`, the 32-byte program and `5120<program>`. Derive all three from the one address. Nothing compares them at registration: a `dest_script` of another version or program returns an address whose covenant refuses every exit.
+- **The covenant fixes the layout.** Input 0 of a proof is its message, so the coin is input 1. A proof places its offchain outputs, then the extension, then its onchain outputs: with no offchain output, the extension is output 0 and the payout output 1. The message lists the onchain outputs as text, here `"[1]"`. An output it does not list stays a virtual one in the batch's tree, so a covenant that skips that check does not pay the address. One proof exits one coin: several coins at one address leave one batch after another.
+- **The fee comes out of the payout.** `fees.max` and the covenant's `maxFee` are one variable. The operator's fee for the batch is taken from the coin, and the payee gets the rest, at least the coin's value less `max_fee`. A coin whose fee is above the cap stays where it is, and that does not count against the template.
+- **arkd bounds the payout.** It refuses an onchain output under the `utxoMinAmount` of its `/v1/info`, or over its `utxoMaxAmount` (`-1` is no limit). Fund the address with at least that minimum plus `max_fee`. Such a refusal leaves the coin there and does not count against the template.
+- **It leaves in the next batch.** The input waits for nothing, so an exit is not held back until shortly before the coin expires, as a renewal is.
+- **Keep the owner's way back.** `DelegatedCollabExit` also has `collabSpend`, a tapscript the owner and the operator sign, and `exit`, the owner's exit path. When no exit comes (a fee above the cap, a template switched off, an executor that is down), the owner spends the coin back offchain. The operator signs one spend of a coin, so it is paid out or it comes back, never both.
+- **Sent is not paid.** The payment to the address is offchain and immediate. The payee is paid by the batch's commitment transaction, a bitcoin transaction that still has to confirm. `GET /v1/delegation?address=` shows the coin `spent` once a batch took it.
+
+Executor v0.0.10 compiles its defaults with `arkadec` `0.3.0` and keeps the `0.2.0` builds registered beside them, each under its own id. For `collab_exit` the two builds are different scripts, so the same variables give a different address under each id:
+
+| `collab_exit` over | Template id |
+|---|---|
+| the `0.3.0` build, the default of v0.0.10 | `7132077f3abf0b2f73fa2ff24c14f254662559428d65bcfb19cabdc071ac02a1` |
+| the `0.2.0` build, the default of v0.0.9 | `1f3e30eab4c51ebe51ec8c2160b0fca03db35a596b7488f751e3d4f07ef13522` |
+
+`@arkade-os/sdk` registers this delegation and follows the payment under the second id, its `COLLAB_EXIT_TEMPLATE_ID`, in 0.5.25 and 0.5.26: `arkade-contract` has the calls. Use one id for a payment, from the registration to the status read. A delegation registered by hand under the first id is at an address the SDK's calls do not know.
+
+A contract of yours reaches an onchain address in two ways:
+
+- **Pay the exit address.** A function that pays a script pinned in its constructor can be given the program of a `DelegatedCollabExit` address. Its payout then lands onchain one batch later, with no new template. `owner` takes the coin back when no exit comes, so it is the payee's key: the payee registers the delegation and gives out the address.
+- **Exit from the contract itself.** Write the same five checks in a function of the contract, with the `ScriptPubKey` in its constructor, and a `proof` template like the one above that names your artifact. A template that keeps an offchain output beside the payout moves the indexes: with one offchain output, the extension is output 1 and the payout output 2, and the covenant compares `"[2]"`.
 
 ## What switches a template off
 
@@ -245,11 +313,11 @@ A template refused ten times in a row (default) is disabled for everyone, until 
 
 ## Prove it on regtest
 
-Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and the default templates of `@arkade-os/sdk` 0.5.24 (`renew`, `collabSpend`, `exit`) need v0.0.9. `arkade-regtest` pins executor `v0.0.6` and arkd `v0.9.25`. Executor v0.0.9 calls arkd's onchain submit, which arkd `v0.9.29` is the first to serve, so set all four images in the env file, as the SDK's own executor stack does. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
+Extend the one end-to-end test of `arkade-regtest`; do not add a second suite. This skill describes executor v0.0.8 and later, and its test runs v0.0.10. The default templates of `@arkade-os/sdk` 0.5.24 and later (`renew`, `collabSpend`, `exit`) need v0.0.9 or later, and so does a payout to an onchain address: `collab_exit`, and an exit that leaves in the next batch, came with v0.0.9. v0.0.10 ships its defaults compiled with `arkadec` `0.3.0` and still lists the `0.2.0` ones the SDK delegates under. `arkade-regtest` defaults to executor `v0.0.9` and arkd `v0.9.29`, the first arkd to serve the onchain submit an executor calls since v0.0.9. Set the executor image, and pin the three arkd images beside it so a later default does not change the test. Check `.version` of `/v1/info` once it is up. Start the stack with the executor:
 
 ```bash
 cat >> .env.regtest <<'ENV'
-EXECUTOR_IMAGE=ghcr.io/arkade-os/executor:v0.0.9
+EXECUTOR_IMAGE=ghcr.io/arkade-os/executor:v0.0.10
 ARKD_IMAGE=ghcr.io/arkade-os/arkd:v0.9.29
 ARKD_WALLET_IMAGE=ghcr.io/arkade-os/arkd-wallet:v0.9.29
 ARKD_SIGNER_IMAGE=ghcr.io/arkade-os/arkd-signer:v0.9.29
@@ -261,5 +329,6 @@ It serves the public API on `7280` and the admin API on `7281`. Then, in the tes
 
 - A deadline is checked against chain time. With `AUTOMINE_INTERVAL=0` nothing mines: after the deadline, mine a dozen blocks, or the refund never becomes eligible.
 - A renewal is due `renewal_window` seconds before the coin expires, and never before half the coin's life when the template pays fees. It then joins a batch at the later of that and `expiry − EXECUTOR_RESERVE`. On regtest, run a coin expiry shorter than the reserve (the executor's own stack uses 512 seconds) and expect the renewal at half its life.
+- A payout to an onchain address is asserted on the chain, not through the indexer. Once the delegation shows the coin `spent`, mine a block and ask Esplora for the payee's outputs, `GET /address/<address>/utxo`: one output, worth at least the coin less `max_fee`. Run it for a `bcrt1q…` payee and a `bcrt1p…` one.
 - When nothing happens, the admin port explains it: `GET /v1/admin/delegation/<id>/attempts` lists each try and its refusal, and `GET /v1/admin/status` the queue.
 - For a shared contract, open separate browser sessions for the signers. Count requests from both the browsers and the coordinator through activation and the next status update. Check that adding a signer leaves the upstream lookup count unchanged. Keep every session open through a timed payout and verify the output without reloading or submitting twice.
