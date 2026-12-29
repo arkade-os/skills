@@ -4,9 +4,9 @@ description: >
   Add Lightning payments, Arkade asset swaps, and Bitcoin address payouts with
   Arkade Intents (@arkade-os/swap). Use for createSwapClient, pay, receive,
   exchange, quote, accept, cancel, recover, openRfq, createSwapPaymentRouter,
-  solver discovery, BOLT11 and LNURL flows, BTC/USDT or token swaps, and
-  offline executor claims. Do not use for authoring .ark programs or SDK batch
-  proofs.
+  solver discovery over the registry and Nostr, BOLT11 and LNURL flows,
+  BTC/USDT or token swaps, and offline executor claims. Do not use for
+  authoring .ark programs or SDK batch proofs.
 ---
 
 # Add Lightning and Arkade asset swaps
@@ -40,7 +40,7 @@ Add optional packages only when the flow uses them:
 
 - `pnpm add eventsource` in Node.js, and call `configureEventSource((url) => new EventSource(url))` before `Wallet.create`.
 - `pnpm add nostr-tools` when calling `generateSecretKey()` directly for `openRfq` (strict `pnpm` hides transitive dependencies).
-- `pnpm add @arkade-os/solver-discovery` when previewing prices on keystrokes (`quoteOffer`) or sizing a max send locally (`planOffer`).
+- `pnpm add @arkade-os/solver-discovery` when previewing prices on keystrokes (`quoteOffer`), sizing a max send locally (`planOffer`), or listing markets with `discover` and `nostrCardTransport`.
 - `pnpm add @arkade-os/lnurl-client` when paying external Lightning addresses (`name@domain`, `lnurl1…`) or claiming a Lightning address on `lnurl-server`.
 
 ## One client, durable storage, and browser tabs
@@ -99,6 +99,9 @@ const wallet = await Wallet.create({
 const client: SwapClient = createSwapClient({
     wallet,
     repository: new SQLiteAssetSwapRepository(swapDb),
+    discovery: {
+        nostr: { relays: ["wss://nostr.arkade.sh"] },
+    },
     policy: {
         solverRouting: {
             health,
@@ -158,20 +161,39 @@ const label = Amount.format(hundredDollars, { decimals: 2 });    // "100"
 
 Never assume token decimals: mutinynet's listed USDT (`f121ac9b…0000`) has `decimals: 2`, while mainnet assets often use `6` or `8`. Read `decimals` from verified asset metadata or the discovered `MarketLeg` (`market.base_asset.decimals` / `market.quote_asset.decimals`). Market card `name` and `ticker` fields are unverified solver labels; group and verify assets by canonical ID.
 
-### Discovery by network
+### Discovery
 
-- **Mutinynet:** `createSwapClient` follows `REGISTRY_URL.mutinynet` (`https://arkade-os.github.io/solver-registry/mutinynet.json`) by default, which lists `ln-solver-mutinynet` (Lightning `330–5,000,000` sats, Bitcoin address send `330–10,000,000` sats, and negotiated `BTC/USDT`) and `frenchman` (feed-priced `BTC/USDT`). No `discovery` option is needed.
-- **Mainnet (`bitcoin`):** `REGISTRY_URL.bitcoin` is currently empty. Without pinned or relay-discovered cards, `pay` and `receive` throw `UnsupportedRoute`. Configure one or both of:
-  1. **Pinned solver card:** copy [references/beta-solver.card.json](references/beta-solver.card.json) untouched and pass `discovery: { localCards: [{ card: betaSolverCard, network: "bitcoin" }] }`. By default, `transportCards` also queries the card's `wss://nostr.arkade.sh` relay for a newer signed `kind 38859` card from `discovery_pubkey` and updates its limits in place.
-  2. **Direct Nostr relay discovery:** pass `discovery: { nostr: { relays: ["wss://nostr.arkade.sh"], allowedPriceFeeds: [...] } }`. Signed Lightning and Bitcoin corridor cards load immediately; relay-discovered Arkade asset markets are enabled only when their exact `price_feed` URL appears in `allowedPriceFeeds`.
+Follow the network registry and open Nostr discovery together. Do not copy a solver card into the application.
 
-**Never hand-edit a signed solver card.** `sig` is a BIP-340 Schnorr signature by `discovery_pubkey` over the canonical JSON of the entire card. Removing an entry from `markets[]` or editing a limit invalidates `sig`, and `validateCard` drops the card. Restrict routes or solvers with `policy.selectMarket`, `policy.allowedRegistries`, or `policy.solverRouting` instead. Do not pass `registryUrl: null` alongside `localCards` alone: `registryUrl: null` disables discovery unless `discovery.nostr` or `discovery.snapshot` is set.
+`createSwapClient` reads `REGISTRY_URL` for the wallet's network by default (`https://arkade-os.github.io/solver-registry/<network>.json`). A listed solver that advertises Nostr transports is then refreshed from its signed `kind 38859` card (`d` = the network). That refresh only updates solvers the registry already names.
 
-Call `await client.resolve(input)` when the UI needs to check whether the current snapshot serves a route before disclosing an invoice or amount over Nostr.
+Set `discovery.nostr.relays` so a solver that publishes a fresh signed card on those relays can serve a route before or without a registry listing:
+
+```ts
+const client = createSwapClient({
+    wallet,
+    repository,
+    discovery: {
+        nostr: {
+            relays: ["wss://nostr.arkade.sh"],
+            allowedPriceFeeds: [
+                // exact price_feed URLs this product already trusts
+                "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd",
+            ],
+        },
+    },
+});
+```
+
+The client verifies each card's signature, author, network `d` tag, and age. A card older than two hours is dropped. Lightning and Bitcoin corridor markets need no price feed. A relay-discovered Arkade asset market is enabled only when its exact `price_feed` URL is in `allowedPriceFeeds`; omit that list on a Lightning-only client. Registry-listed asset markets stay available without it. Use the canonical asset ID from `await client.markets()` for a token that appears only on relays.
+
+Read live fees and payout bounds from the discovered market. Call `await client.resolve(input)` when the UI needs to check whether the current snapshot serves a route before disclosing an invoice or amount over Nostr. If no market serves the route, `pay` and `receive` throw `UnsupportedRoute`.
+
+Pass `discovery: { registryUrl }` to follow another registry, or `registryUrl: null` together with `discovery.nostr` for relay-only discovery. Pin a signed card with `discovery.localCards` only as a local override. **Never hand-edit a signed solver card.** `sig` is a BIP-340 Schnorr signature by `discovery_pubkey` over the canonical JSON of the entire card. Removing an entry from `markets[]` or editing a limit invalidates `sig`, and `validateCard` drops the card. Restrict routes or solvers with `policy.selectMarket`, `policy.allowedRegistries`, or `policy.solverRouting`. Do not pass `registryUrl: null` alongside `localCards` alone: `registryUrl: null` disables discovery unless `discovery.nostr` or `discovery.snapshot` is set.
 
 ### Open RFQ auctions
 
-When comparing live bids across multiple solvers without pre-selecting one, broadcast an open RFQ. Only the pair and atomic size are published; no invoice, address, or wallet identity leaves the client. Pass a fresh conversation `secretKey` per search:
+When comparing live bids across multiple solvers without pre-selecting one, broadcast an open RFQ (`kind 24860`). Only the pair and atomic size are published; no invoice, address, or wallet identity leaves the client. Pass a fresh conversation `secretKey` per search, and the same relays the discovered cards advertise:
 
 ```ts
 import { generateSecretKey } from "nostr-tools";
@@ -194,7 +216,7 @@ const swap = await client.accept(quote);
 
 Lightning send is exact-out: the recipient gets `quote.take.amount` (the invoice amount), and your wallet locks `quote.give.amount` (`take + solver fee`) into a `unified-htlc-v1` contract that the solver can claim only by revealing the payment preimage. If the solver never pays, the drive reclaims the lockup automatically after `quote.refundLocktime` (`outcome: "refunded"`).
 
-**Never hardcode a small constant ceiling like `maxFee: 500n`.** At `35 bps` on `beta-solver`, every invoice above `142,857` sats has a legitimate fee above `500` sats (up to `1,400` sats at `400,000` sats) and fails with `MaxFeeExceeded`. Quote first so the user or policy checks the real fee, or size `maxFee` proportionally in basis points of the invoice:
+**Never hardcode a small constant ceiling like `maxFee: 500n`.** A proportional solver fee grows with the invoice: at `35 bps`, every invoice above `142,857` sats has a legitimate fee above `500` sats and fails with `MaxFeeExceeded`. Quote first so the user or policy checks the real fee, or size `maxFee` proportionally in basis points of the invoice:
 
 ```ts
 import { btcOn } from "@arkade-os/swap";
@@ -243,12 +265,15 @@ On `arkade -> lightning` (and `arkade -> onchain`), the invoice is `take` and th
 Do not binary-search live LNURL callbacks and Nostr RFQs. Compute the exact maximum receivable satoshis locally from the discovered market with `planOffer` from `@arkade-os/solver-discovery` (`safetyBps: 0` matches `intent-solver`'s `giveSatsFor` / `payoutSatsFor` rounding), then request a single invoice:
 
 ```ts
-import { discover, planOffer, sideLimits } from "@arkade-os/solver-discovery";
+import { assetIdOf, discover, nostrCardTransport, planOffer, sideLimits } from "@arkade-os/solver-discovery";
 
 const { available } = await wallet.getBalance();
-const { markets } = await discover({ network: "mutinynet" }); // pass localCards on mainnet
+const { markets } = await discover({
+    network: "mutinynet",
+    cardTransports: [nostrCardTransport({ relays: ["wss://nostr.arkade.sh"] })],
+});
 const lnMarket = markets.find(
-    (m) => m.base_asset.id.startsWith("arkade:") && m.quote_asset.id.startsWith("bolt11:"),
+    (m) => assetIdOf(m.base_asset)?.startsWith("arkade:") && assetIdOf(m.quote_asset)?.startsWith("bolt11:"),
 );
 if (!lnMarket) throw new Error("No Lightning market available");
 
@@ -371,9 +396,9 @@ handle.subscribe((update) => {
 });
 ```
 
-`SWAP_ROUTER_PRIORITY` ranks `["ark", "lightning", "onchain-swap", "collab-exit", "onchain"]`. Unified Bitcoin HTLC withdrawals (`onchain-swap`) require a Taproot (`bc1p…` / `tb1p…` / `bcrt1p…`) destination; when the destination is non-Taproot, outside the solver's bounds (`10,000–500,000` sats on `beta-solver`), or no solver is reachable, `onchain-swap` drops out at `available()` and the router falls back cleanly to `collab-exit` (via the wallet's executor) or `onchain` (`Ramps` batch offboard).
+`SWAP_ROUTER_PRIORITY` ranks `["ark", "lightning", "onchain-swap", "collab-exit", "onchain"]`. Unified Bitcoin HTLC withdrawals (`onchain-swap`) require a Taproot (`bc1p…` / `tb1p…` / `bcrt1p…`) destination; when the destination is non-Taproot, outside the discovered market's payout bounds, or no solver is reachable, `onchain-swap` drops out at `available()` and the router falls back cleanly to `collab-exit` (via the wallet's executor) or `onchain` (`Ramps` batch offboard).
 
-On `arkade -> onchain` solver swaps, `maxFee` must cover **both** the solver's fee (`fee_bps` + `fee_flat`, e.g. `40 bps + 3,000` sats on `beta-solver`) and the onchain claim miner fee budget. Keep the client open until `outcome === "claimed"`, or configure `corridors.onchain.executor` (which delegates quotes requiring 1 confirmation). Never set `corridors.onchain.claimFeeRateSatVb: null` unless you also supply `corridors.onchain.claim` and `policy.rfq.onchainHtlcMaxNetworkFeeSat`.
+On `arkade -> onchain` solver swaps, `maxFee` must cover **both** the solver's fee (`fee_bps` + `fee_flat` from the discovered market) and the onchain claim miner fee budget. Keep the client open until `outcome === "claimed"`, or configure `corridors.onchain.executor` (which delegates quotes requiring 1 confirmation). Never set `corridors.onchain.claimFeeRateSatVb: null` unless you also supply `corridors.onchain.claim` and `policy.rfq.onchainHtlcMaxNetworkFeeSat`.
 
 ## Outcomes, errors, and sweep recovery
 
