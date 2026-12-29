@@ -90,6 +90,7 @@ const wallet = await Wallet.create({
     identity: MnemonicIdentity.fromMnemonic(process.env.ARKADE_MNEMONIC!, { isMainnet: false }),
     service: { operatorUrl: "https://mutinynet.arkade.sh" },
     executorProvider: new RestExecutorProvider(EXECUTOR_URL),
+    // Short-lived scripts that exit after one send: settlementConfig: false
     storage: {
         walletRepository: new SQLiteWalletRepository(walletDb),
         contractRepository: new SQLiteContractRepository(walletDb),
@@ -209,6 +210,8 @@ if (!chosen) throw new Error("No solver bid arrived");
 const quote = await client.quoteBid(auction, chosen); // binding terms; never fails over to another solver
 const swap = await client.accept(quote);
 ```
+
+`openRfq` waits for the collection window before it resolves. The default `windowMs` is `3000` (allowed range `1–30000`). Pass a shorter window for a fast preview, or a longer one when more bids should arrive. `onBids` reports each update while the auction is still open.
 
 ## Lightning swaps
 
@@ -369,7 +372,7 @@ client.onUpdate(({ swap: current, outcome }) => {
 
 1. **Never pass `maxFee` or `policy.maxFee` on cross-asset swaps.** On a swap between two different assets, `quote.fee` is denominated in `take` units measured against the solver's own price feed, so a fee ceiling cannot prove fair execution. Passing `maxFee` to `client.exchange(...)` — or calling `client.exchange(...)` on a client configured with `policy.maxFee` — throws a plain `Error` before funding. Always use `client.quote(...)` -> check `quote.take.amount` against a price you trust (or user confirmation) before `quote.expiresAt` -> `client.accept(quote)`.
 2. **Do not fire `client.quote` on every keystroke (`quote_conflict`).** An open negotiated quote holds solver inventory for ~30 seconds (`quote.expiresAt`, Unix seconds). Requesting a second quote from the same wallet while the first is still open can throw `SwapRefusal` (`reason: "quote_conflict"`). Use `quoteOffer` from `@arkade-os/solver-discovery` for debounced input previews, call `client.quote` once when the user opens confirmation, and wait until `quote.expiresAt` if they back out without funding.
-3. **Bounds apply to `take` (what the solver pays out).** A card's `min_*_amount` / `max_*_amount` bound the side the solver delivers; a maximum of `"0"` disables paying out that side. Buying an asset with BTC supports `amountOn: "give"` or `"take"`; selling an asset for BTC on an RFQ relay card supports `amountOn: "give"`. Keep `policy: { solverRouting: {} }` enabled so feed-only `amountOn: "give"` quotes also throw `SwapRefusal("amount_out_of_range")` before funding rather than locking an unfillable offer.
+3. **Bounds apply to `take` (what the solver pays out).** A card's `min_*_amount` / `max_*_amount` bound the side the solver delivers. Both `min_*_amount: "0"` and `max_*_amount: "0"` disable paying out that side; an enabled side needs `1 ≤ min ≤ max`. Buying an asset with BTC supports `amountOn: "give"` or `"take"`; selling an asset for BTC on an RFQ relay card supports `amountOn: "give"`. Keep `policy: { solverRouting: {} }` enabled so feed-only `amountOn: "give"` quotes also throw `SwapRefusal("amount_out_of_range")` before funding rather than locking an unfillable offer.
 4. **330-sat carrier and whole-balance swaps.**
    - **Buying an asset with BTC:** the spread comes out of `take`, so `amount: BigInt(available), amountOn: "give"` swaps the entire BTC balance, unless the market sets `charges_delivered_carrier: true` (which deducts the 330-sat carrier delivered under the asset from the deposit).
    - **Selling an asset for BTC:** every Arkade asset sits on a 330-sat Taproot carrier (`quote.depositCarrierSats`). Pass only the asset's integer base units in `amount` — never add 330 to `amount`. `accept()` attaches the carrier automatically. On an RFQ card where the solver keeps the carrier, `quote.fee.amount` includes those 330 sats; on a feed-only card, the payout returns them.
