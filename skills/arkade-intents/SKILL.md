@@ -371,7 +371,7 @@ handle.subscribe((update) => {
 });
 ```
 
-`SWAP_ROUTER_PRIORITY` ranks `["ark", "lightning", "onchain-swap", "collab-exit", "onchain"]`. When a Bitcoin address payout is outside the solver's bounds (`10,000–500,000` sats on `beta-solver`) or no solver is reachable, `onchain-swap` drops out at `available()` and the router falls back cleanly to `collab-exit` (via the wallet's executor) or `onchain` (`Ramps` batch offboard).
+`SWAP_ROUTER_PRIORITY` ranks `["ark", "lightning", "onchain-swap", "collab-exit", "onchain"]`. Unified Bitcoin HTLC withdrawals (`onchain-swap`) require a Taproot (`bc1p…` / `tb1p…` / `bcrt1p…`) destination; when the destination is non-Taproot, outside the solver's bounds (`10,000–500,000` sats on `beta-solver`), or no solver is reachable, `onchain-swap` drops out at `available()` and the router falls back cleanly to `collab-exit` (via the wallet's executor) or `onchain` (`Ramps` batch offboard).
 
 On `arkade -> onchain` solver swaps, `maxFee` must cover **both** the solver's fee (`fee_bps` + `fee_flat`, e.g. `40 bps + 3,000` sats on `beta-solver`) and the onchain claim miner fee budget. Keep the client open until `outcome === "claimed"`, or configure `corridors.onchain.executor` (which delegates quotes requiring 1 confirmation). Never set `corridors.onchain.claimFeeRateSatVb: null` unless you also supply `corridors.onchain.claim` and `policy.rfq.onchainHtlcMaxNetworkFeeSat`.
 
