@@ -21,6 +21,10 @@
         "smart-contract",
         "covenant",
         "vtxo",
+        "intents",
+        "lightning",
+        "swap",
+        "assets",
         "regtest",
         "arkd",
         "arkadec"
