@@ -8,6 +8,8 @@ Install them into a fresh project with the [skills CLI](https://skills.sh), then
 npx skills add arkade-os/skills
 ```
 
+Follow `arkade-terminology` whenever you write or review anything that mentions Arkade. The numbered steps below still run in order.
+
 ## What to do
 
 1. **Product.** Follow `arkade-product`. A coin is not a balance. A `require` is not authorization. Pin the outputs in the address that gets funded. A standing order completes later without the funder. A token burn is the right, in place of `checkSig`.

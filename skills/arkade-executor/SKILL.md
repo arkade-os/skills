@@ -57,7 +57,7 @@ An executor registers the artifact the Arkade compiler writes, as it is: `POST /
 
 It also reads the older `<SERVER_KEY>`, `<COSIGNER_KEY>` and `<SERVER_EXIT_DELAY>` as the same keys. Every covenant is run and cosigned by arkd's signer: a leaf that a template spends names `<OPERATOR_KEY:fn>`, never another service's key.
 
-A template names two things to spend: `spend.function`, the Arkade Script function whose covenant runs, and `spend.leaf`, the tapscript function the operator signs, which names `tweak(operator, function)`. Every signature of the leaf must be marked `"injected": true`. The refund of a deposit after its deadline, as the compiler writes a `tapscript` function holding `require(after(deadline))` and `require(checkSig(operatorSig, tweak(operator, refund)))`:
+A template names two things to spend: `spend.function`, the function with Arkade Script whose covenant runs, and `spend.leaf`, the `tapscript` function the operator signs, which names `tweak(operator, function)`. Every signature of the leaf must be marked `"injected": true`. The refund of a deposit after its deadline, as the compiler writes a `tapscript` function holding `require(after(deadline))` and `require(checkSig(operatorSig, tweak(operator, refund)))`:
 
 ```json
 {
