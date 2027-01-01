@@ -44,7 +44,7 @@ Never use these terms in prose.
 | "spend path", "covenant path", "covenant leaf", "tapscript leaf", "leaf" for a way to spend, "function" for a raw Tapscript leaf | "spending path", or "path" |
 | "forfeit leaf", "forfeit path", "forfeit closure", "forfeit function", "intent leaf" | "collaborative path", or "the spending path a proof signs with". "Forfeit transaction" stays. |
 | "Arkade Script input", "covenant input", "emulator input", "operator-enforced input", "program input" | "contract input": an input spent through one of a contract's paths, with the contract, the path and its arguments. Where the Arkade Script matters, say "a contract input spent through a function with Arkade Script". |
-| "corridor", "corridor route", "corridor swap", and v1 pair strings such as `arkade:BTC`, `lightning:BTC`, `onchain:BTC` or `ethereum:<token>`, joined by `->` or `↔` | "a Lightning or onchain route", or "a route with one endpoint outside Arkade". Each side of a pair is a CAIP-19 id: `arkade:bitcoin/slip44:0` (BTC within Arkade), `bolt11:bitcoin/slip44:0` (Lightning), `bitcoin:bitcoin/slip44:0` (onchain), `arkade:bitcoin/asset:<asset-id>` (an Arkade asset), `eip155:<chain-id>/erc20:<address>`. A pair is two ids joined by `->`. Quote a v1 string, or `corridors`, only as a config key the reader must type. |
+| "corridor", "corridor route", "corridor swap", and v1 pair strings such as `arkade:BTC`, `lightning:BTC`, `onchain:BTC` or `ethereum:<token>`, joined by `->` or `↔` | "a route with one endpoint outside Arkade". Say "a Lightning route" or "an onchain route" when that is the endpoint. Each side of a pair is a CAIP-19 id: `arkade:bitcoin/slip44:0` (BTC within Arkade), `bolt11:bitcoin/slip44:0` (Lightning), `bitcoin:bitcoin/slip44:0` (onchain), `arkade:bitcoin/asset:<asset-id>` (an Arkade asset), `eip155:<chain-id>/erc20:<address>`. A pair is two ids joined by `->`. Quote a v1 string, or `corridors`, only as a config key the reader must type. |
 
 ## Code Names in Prose
 
@@ -61,11 +61,12 @@ Code often keeps older names. Use them exactly as they are defined, and use thes
 | `unilateral`, `unilateralExitDelay` | the exit path, an exit, the exit delay |
 | `forfeit` names, such as `forfeitTapLeafScript` | collaborative path |
 | `server` in a key name, such as `serverPubkey` | the operator's public key |
-| `emulatorUrl`, `emulatorPubkey`, `emulatorKey` | the operator's key, or the operator's signer key, for a new contract. "The emulator key" only for a separate emulator: the standalone one that contracts from `@arkade-os/sdk` 0.5.17 or earlier commit to, or a custom one a contract names. Mention `emulatorUrl` only where such an emulator is needed. |
+| `emulatorPubkey`, `emulatorKey` | the operator's key, or the operator's signer key, for a new contract. "The emulator key" only for a separate emulator: the standalone one that contracts from `@arkade-os/sdk` 0.5.17 or earlier commit to, or a custom one a contract names. |
+| `emulatorUrl` | the URL of a separate emulator. Mention it only where a contract needs such an emulator. |
 | `maker*` fields of the swap contract, such as `makerPkScript` | contract positions, never roles |
 | `inputs` in a compiler artifact | the function's parameters |
 | "Arkade Script function" and "tapscript function" in `arkadec` messages | a function with Arkade Script, and a `tapscript` function |
-| `corridors` in solver config or SDK options | a Lightning or onchain route |
+| `corridors` in solver config or SDK options | a route with one endpoint outside Arkade |
 
 ## Source Boundaries
 
@@ -83,7 +84,7 @@ Define Arkade on its own terms, as if the reader has never heard of "Ark protoco
 
 ## Core Terms
 
-- **The operator** cosigns every spend and coordinates batch settlement. As cosigner, it refuses to sign a spend of a virtual output that is already spent. There is one operator: always say "the operator", never "operators" or "an operator", and say "the Arkade operator" at first mention. Anyone can run one in regtest for testing, but never suggest running one on mainnet.
+- **The operator** cosigns every collaborative spend and coordinates batch settlement. An exit path needs no signature from the operator. As cosigner, it refuses to sign a spend of a virtual output that is already spent. There is one operator: always say "the operator", never "operators" or "an operator", and say "the Arkade operator" at first mention. Anyone can run one in regtest for testing, but never suggest running one on mainnet.
 - **The emulator** is the part of the operator that runs Arkade Script. Never present it as a separate party, a second cosigner, or a check on the operator: a sentence about who cosigns says "the operator". The key that cosigns a new contract's Arkade Script is "the operator's key" or "the operator's signer key". Name the emulator, or `emulatorUrl`, only where a developer meets a separate emulator.
 - **A virtual output** is an output of a **virtual transaction**: a complete Bitcoin transaction that hasn't been broadcast. "Virtual" means only that. Contracts work onchain too, Arkade Script included, so a contract's coin is an "output" unless it exists only in a virtual transaction. In an offchain spend, a **checkpoint transaction** spends each input, and the virtual transaction spends the checkpoints and creates the new outputs.
 - **A batch swap** settles virtual outputs on Bitcoin. Its **commitment transaction** swaps outputs atomically in three flows: **boarding** (onchain to virtual), **renewal** (virtual to virtual) and **offboarding** (virtual to onchain). That transaction creates one **batch output**, and a presigned tree of virtual transactions splits it into the settled virtual outputs. Call the whole mechanism "the batch swap system".
@@ -124,7 +125,7 @@ A **contract input** is an input that a transaction spends through one of a cont
 - An RFQ is **published**, so every solver watching the pair sees it, or **addressed**, encrypted to one solver. Never say "open" or "directed". The transport is a **relay** (Nostr), and the protocol is **RFQ Protocol**.
 - Never label routes by location: no "within-Arkade", "Arkade-only", "intra-Arkade" or "Arkade-to-Arkade" routes.
 - Name each side of a pair by its CAIP-19 id, as in Deprecated Terms. Test networks use `slip44:1` for BTC.
-- A route with one endpoint outside Arkade is a Lightning or onchain route. Never call it a corridor.
+- A route with one endpoint outside Arkade is never a corridor. Say "a Lightning route" or "an onchain route" when that is the endpoint.
 
 ## Naming New Code
 
