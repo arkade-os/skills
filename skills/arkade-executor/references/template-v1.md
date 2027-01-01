@@ -35,7 +35,7 @@ The document is strict: unknown keys, keys in another case and `null` are refuse
 | `sequence` | `proof` and `onchain` templates; arkd derives it for a `virtual` spend |
 | `contract.definition` | `{"artifact": "<id>"}`, or the artifact's definition inline, without the compiler's metadata fields |
 | `contract.arguments` | every flattened constructor field → binding, no more and no fewer, plus one `"CONTRACT:Name(...)"` per contract the covenant instantiates |
-| `spend.function`, `spend.leaf` | both by name: the Arkade Script function whose covenant runs, and the tapscript function signed by `tweak(operator, function)`, such as `{"function": "payReceiver", "leaf": "nonInteractiveClaim"}`. A function without a separate tapscript has one leaf of its own name (`renew`/`renew`) |
+| `spend.function`, `spend.leaf` | both by name: the function with Arkade Script whose covenant runs, and the `tapscript` function signed by `tweak(operator, function)`, such as `{"function": "payReceiver", "leaf": "nonInteractiveClaim"}`. A function without a separate tapscript has one leaf of its own name (`renew`/`renew`) |
 | `spend.arguments` | the function's arguments, in ABI order |
 | `spend.witness` | name → binding for each witness item that is not a signature |
 
